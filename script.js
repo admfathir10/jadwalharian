@@ -1331,7 +1331,8 @@ window.openTip = function(id) {
     'Pasang saringan di wastafel, buang isinya tiap selesai.',
     'Mesin cuci dipakai sebelum jam 5 sore. Isi secukupnya.',
     'Tata baju di pengering agar tidak membentur dinding tabung.',
-    'Rendaman dan baju di pengering jangan dibiarkan semalaman.'
+    'Rendaman dan baju di pengering jangan dibiarkan semalaman.',
+    'Baju yang kena najis dibersihkan dulu, jangan langsung dicampur di mesin cuci.'
   ];
   document.addEventListener('DOMContentLoaded', function(){
     var el = document.getElementById('tp-today-text');

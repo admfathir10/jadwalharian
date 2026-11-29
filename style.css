@@ -3535,3 +3535,17 @@ body { padding-bottom: calc(var(--nav-h) + 18px + env(safe-area-inset-bottom, 0p
 .tp-tip small { display: block; font-size: 12px; font-weight: 600; color: var(--ink-soft); margin-top: 2px; }
 .tp-row2 { justify-content: space-around; }
 .tp-row2 .tp-chip { width: 78px; }
+
+/* ===== Tips: jadwal TPS & kebersihan ===== */
+.tp-tps { background: #fff4de; border: 1px solid #f3d9a0; border-radius: 18px; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.tp-tpshead { display: flex; align-items: center; gap: 8px; color: #4a3200; font-size: 14px; flex: 1 1 100%; }
+.tp-tpsdays { display: flex; gap: 6px; flex: 1; }
+.tp-tpsdays span { background: #fff; border-radius: 12px; padding: 7px 12px; font-size: 13px; font-weight: 800; color: #4a3200; }
+.tp-tpstime { display: flex; align-items: center; gap: 6px; background: #8a5a00; color: #fff; border-radius: 12px; padding: 7px 10px; font-size: 13px; font-weight: 800; }
+.tp-jlist { display: flex; flex-direction: column; gap: 12px; }
+.tp-jb { border-radius: 18px; padding: 12px 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.tp-jbhead { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 15px; }
+.tp-jb .tp-chip { width: 66px; }
+.tp-row2b { justify-content: space-around; }
+.tp-row2b .tp-chip { width: 90px; }
+.tp-jbnone { background: rgba(255,255,255,.7); border-radius: 14px; padding: 12px; text-align: center; font-size: 14px; font-weight: 800; color: #566074; }

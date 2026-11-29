@@ -833,7 +833,7 @@
 
   <!-- ═══ FINANSIAL ═══ -->
   <div id="view-finansial" class="view-panel only-couple">
-  <div class="main-content fin-main">
+  <div class="main-content fin-main fin-mode-keu" id="fin-main">
 
     <!-- ── Hero strip ── -->
     <div class="fin-hero-strip">
@@ -859,13 +859,19 @@
 
     <!-- ── Tab bar ── -->
     <div class="fin-tab-bar">
-      <button class="fin-tab active" onclick="switchFinTab('suami',this)">💼 Suami</button>
+      <button class="fin-tab active" onclick="switchFinTab('dompet',this)">👛 Dompet</button>
+      <button class="fin-tab" onclick="switchFinTab('riwayat',this)">🧾 Riwayat</button>
+      <button class="fin-tab" onclick="switchFinTab('suami',this)">💼 Suami</button>
       <button class="fin-tab" onclick="switchFinTab('istri',this)">🌸 Istri</button>
       <button class="fin-tab" onclick="switchFinTab('ringkasan',this)">📊 Ringkasan</button>
     </div>
 
+    <!-- ════ PANEL DOMPET & RIWAYAT (Keuangan) ════ -->
+    <div id="fin-panel-dompet" class="fin-panel active"><div id="keu-dompet" class="keu"></div></div>
+    <div id="fin-panel-riwayat" class="fin-panel"><div id="keu-riwayat" class="keu"></div></div>
+
     <!-- ════ PANEL SUAMI ════ -->
-    <div id="fin-panel-suami" class="fin-panel active">
+    <div id="fin-panel-suami" class="fin-panel">
 
       <div class="fin-panel-top">
         <!-- Donut chart via conic-gradient -->

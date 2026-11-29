@@ -1316,7 +1316,7 @@ window.resetFinChk = function(prefix) {
 
 /* ===== Tips & Trik ===== */
 window.openTip = function(id) {
-  ['sampah','cuci','mesin'].forEach(function(k){ var e=document.getElementById('tp-'+k); if(e) e.hidden = (k !== id); });
+  ['sampah','cuci','mesin','bersih'].forEach(function(k){ var e=document.getElementById('tp-'+k); if(e) e.hidden = (k !== id); });
   var hub = document.getElementById('tp-hub'); if (hub) hub.hidden = !!id;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
@@ -1332,7 +1332,9 @@ window.openTip = function(id) {
     'Mesin cuci dipakai sebelum jam 5 sore. Isi secukupnya.',
     'Tata baju di pengering agar tidak membentur dinding tabung.',
     'Rendaman dan baju di pengering jangan dibiarkan semalaman.',
-    'Baju yang kena najis dibersihkan dulu, jangan langsung dicampur di mesin cuci.'
+    'Baju yang kena najis dibersihkan dulu, jangan langsung dicampur di mesin cuci.',
+    'Sampah diangkut ke TPS Senin, Rabu, Jumat pukul 06.00.',
+    'Bulanan: bersihkan sarang laba-laba dan kamar mandi.'
   ];
   document.addEventListener('DOMContentLoaded', function(){
     var el = document.getElementById('tp-today-text');

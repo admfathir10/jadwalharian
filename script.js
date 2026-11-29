@@ -223,6 +223,7 @@ function initFirebase() {
     isFirebaseReady = true;
     setTimeout(initMenuFirebase, 0);
     setTimeout(initFinAllocFirebase, 0);
+    setTimeout(function(){ if (window.initKeuangan) window.initKeuangan(); }, 0);
     setTimeout(initAgendaFirebase, 0);
   } catch(e) {
     setSyncStatus('error', 'Error Firebase');
@@ -242,6 +243,7 @@ function setSyncStatus(state, msg) {
 const LOCAL_KEY = 'todos_keluarga';
 
 function loadFromLocal() {
+  if (window.initKeuanganLocal) setTimeout(window.initKeuanganLocal, 0);
   try {
     const raw = localStorage.getItem(LOCAL_KEY);
     todos = raw ? JSON.parse(raw) : [];
@@ -1201,6 +1203,8 @@ window.switchFinTab = function(tab, btn) {
   if (btn) btn.classList.add('active');
   const panel = document.getElementById('fin-panel-' + tab);
   if (panel) panel.classList.add('active');
+  const fm = document.getElementById('fin-main');
+  if (fm) fm.classList.toggle('fin-mode-keu', tab === 'dompet' || tab === 'riwayat');
 };
 
 /* ================================================
@@ -1664,5 +1668,381 @@ renderAgenda();
   x.addEventListener('click', function () {
     bar.hidden = true;
     try { localStorage.setItem('rumara_push_x', '1'); } catch (e) {}
+  });
+})();
+
+
+/* ================================================================
+   KEUANGAN — dompet, pemasukan / pengeluaran / transfer, saldo, riwayat
+   Firebase: keuangan/wallets/{id} dan keuangan/tx/{id} (cadangan: localStorage)
+   Saldo dihitung dari saldo awal + semua transaksi, jadi selalu konsisten.
+   Transfer = satu catatan yang menghubungkan dua dompet.
+   ================================================================ */
+(function () {
+  var LS_KEY = 'rumara_keu_v1';
+  var K = { wallets: {}, tx: {} };
+  var refW = null, refT = null;
+  var BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  var HARI = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  var KAT_KELUAR = [['Makan','🍽️'],['Belanja','🛒'],['Transport','🚗'],['Tagihan','🧾'],['Kesehatan','💊'],['Pendidikan','🎓'],['Hiburan','🎮'],['Sedekah','🤲'],['Lainnya','📦']];
+  var KAT_MASUK = [['Gaji','💼'],['Usaha','🏪'],['Hadiah','🎁'],['Lainnya','📥']];
+  var IKON = ['💵','🏦','📱','👛','💳','🏠','🎯','🐷','📈','🪙'];
+  var WARNA = ['#6A795D','#1f4f9a','#8a5a00','#9a2f1f','#6b3fa0','#0f766e'];
+  var PEMILIK = { bersama: 'Bersama', suami: 'Suami', istri: 'Istri' };
+  var st = { month: mkey(new Date()), fw: '', fj: '', q: '', form: null };
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function mkey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function shiftMonth(key, delta) { var p = key.split('-'); return mkey(new Date(+p[0], +p[1] - 1 + delta, 1)); }
+  function monthLabel(key) { var p = key.split('-'); return BULAN[+p[1] - 1] + ' ' + p[0]; }
+  function rp(n) { n = Math.round(n || 0); return (n < 0 ? '−' : '') + 'Rp ' + Math.abs(n).toLocaleString('id-ID'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function num(v) { return parseInt(String(v || '').replace(/\D/g, ''), 10) || 0; }
+  function fmtInput(v) { var n = num(v); return n ? n.toLocaleString('id-ID') : ''; }
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- penyimpanan ---------- */
+  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(K)); } catch (e) {} }
+  function loadLocal() {
+    try { var r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) K = { wallets: r.wallets || {}, tx: r.tx || {} }; } catch (e) {}
+    renderAll();
+  }
+  function put(kind, id, obj) {
+    var ref = kind === 'w' ? refW : refT, bag = kind === 'w' ? K.wallets : K.tx;
+    bag[id] = obj;
+    if (ref) { ref.child(id).set(obj).catch(function () { toast('Gagal menyimpan ke server'); }); } else { saveLocal(); }
+    renderAll();
+  }
+  function del(kind, id) {
+    var ref = kind === 'w' ? refW : refT, bag = kind === 'w' ? K.wallets : K.tx;
+    delete bag[id];
+    if (ref) { ref.child(id).remove(); } else { saveLocal(); }
+    renderAll();
+  }
+  window.initKeuangan = function () {
+    try {
+      refW = db.ref('keuangan/wallets'); refT = db.ref('keuangan/tx');
+      refW.on('value', function (s) { K.wallets = s.val() || {}; renderAll(); }, function () { refW = refT = null; loadLocal(); });
+      refT.on('value', function (s) { K.tx = s.val() || {}; renderAll(); }, function () { refW = refT = null; loadLocal(); });
+    } catch (e) { refW = refT = null; loadLocal(); }
+  };
+  window.initKeuanganLocal = loadLocal;
+
+  /* ---------- hitung ---------- */
+  function pinOn() { return !document.body.classList.contains('pin-off'); }
+  function canSeeW(w) { if (!pinOn()) return true; return !w.privat || w.pemilik === 'bersama' || w.pemilik === window.currentRole; }
+  function walletsList() {
+    return Object.keys(K.wallets).map(function (id) { var w = K.wallets[id]; w.id = id; return w; })
+      .filter(canSeeW).sort(function (a, b) { return (a.urut || 0) - (b.urut || 0); });
+  }
+  function wname(id) { var w = K.wallets[id]; if (!w) return 'Dompet dihapus'; return canSeeW(w) ? (w.ikon || '') + ' ' + w.nama : '🔒 Dompet pribadi'; }
+  function canSeeTx(t) {
+    var a = K.wallets[t.dompet], b = t.ke ? K.wallets[t.ke] : null;
+    return (a && canSeeW(a)) || (b && canSeeW(b));
+  }
+  function balances() {
+    var bal = {};
+    Object.keys(K.wallets).forEach(function (id) { bal[id] = +K.wallets[id].saldoAwal || 0; });
+    Object.keys(K.tx).forEach(function (k) {
+      var t = K.tx[k], j = +t.jumlah || 0;
+      if (t.jenis === 'masuk' && t.dompet in bal) bal[t.dompet] += j;
+      else if (t.jenis === 'keluar' && t.dompet in bal) bal[t.dompet] -= j;
+      else if (t.jenis === 'transfer') {
+        if (t.dompet in bal) bal[t.dompet] -= j + (+t.biaya || 0);
+        if (t.ke in bal) bal[t.ke] += j;
+      }
+    });
+    return bal;
+  }
+  function txList() {
+    return Object.keys(K.tx).map(function (id) { var t = K.tx[id]; t.id = id; return t; }).filter(canSeeTx);
+  }
+  function monthStats(month) {
+    var s = { masuk: 0, keluar: 0, kat: {} };
+    txList().forEach(function (t) {
+      if ((t.tgl || '').slice(0, 7) !== month) return;
+      var w = K.wallets[t.dompet]; if (!w || !canSeeW(w)) return;
+      var j = +t.jumlah || 0;
+      if (t.jenis === 'masuk') s.masuk += j;
+      else if (t.jenis === 'keluar') { s.keluar += j; s.kat[t.kat || 'Lainnya'] = (s.kat[t.kat || 'Lainnya'] || 0) + j; }
+      else if (t.jenis === 'transfer' && t.biaya) { s.keluar += +t.biaya; s.kat['Biaya transfer'] = (s.kat['Biaya transfer'] || 0) + (+t.biaya); }
+    });
+    return s;
+  }
+  function katIcon(jenis, kat) {
+    var arr = jenis === 'masuk' ? KAT_MASUK : KAT_KELUAR, i;
+    for (i = 0; i < arr.length; i++) if (arr[i][0] === kat) return arr[i][1];
+    return jenis === 'masuk' ? '📥' : '📦';
+  }
+
+  /* ---------- tampilan ---------- */
+  function monthNav() {
+    return '<div class="keu-mnav"><button data-a="bln" data-d="-1" aria-label="Bulan sebelumnya">‹</button><b>' + monthLabel(st.month) + '</b><button data-a="bln" data-d="1" aria-label="Bulan berikutnya">›</button></div>';
+  }
+  function renderDompet() {
+    var el = $('keu-dompet'); if (!el) return;
+    var ws = walletsList(), bal = balances(), ms = monthStats(st.month), total = 0, h = '';
+    ws.forEach(function (w) { total += bal[w.id] || 0; });
+    h += '<div class="keu-total"><div class="keu-total-l">Total saldo</div><div class="keu-total-v' + (total < 0 ? ' neg' : '') + '">' + rp(total) + '</div><div class="keu-total-s">' + ws.length + ' dompet</div></div>';
+    h += '<div class="keu-acts">'
+      + '<button class="keu-act in" data-a="tx" data-j="masuk"><span>＋</span>Pemasukan</button>'
+      + '<button class="keu-act out" data-a="tx" data-j="keluar"><span>－</span>Pengeluaran</button>'
+      + '<button class="keu-act tf" data-a="tx" data-j="transfer"><span>⇄</span>Transfer</button></div>';
+    h += monthNav();
+    h += '<div class="keu-mini"><div class="in"><small>Pemasukan</small><b>' + rp(ms.masuk) + '</b></div><div class="out"><small>Pengeluaran</small><b>' + rp(ms.keluar) + '</b></div><div class="net"><small>Selisih</small><b>' + rp(ms.masuk - ms.keluar) + '</b></div></div>';
+    h += '<div class="keu-sec">Dompet</div>';
+    if (!ws.length) {
+      h += '<div class="keu-empty"><div>👛</div><b>Belum ada dompet</b><p>Buat dompet untuk mulai mencatat. Contoh cepat:</p><div class="keu-quick">'
+        + '<button data-a="wcepat" data-n="Tunai" data-i="💵">💵 Tunai</button><button data-a="wcepat" data-n="Rekening Bank" data-i="🏦">🏦 Bank</button><button data-a="wcepat" data-n="E-Wallet" data-i="📱">📱 E-Wallet</button></div></div>';
+    } else {
+      h += '<div class="keu-wgrid">';
+      ws.forEach(function (w) {
+        var b = bal[w.id] || 0;
+        h += '<div class="keu-w" style="--wc:' + esc(w.warna || WARNA[0]) + '" data-a="wlihat" data-id="' + w.id + '">'
+          + '<div class="keu-w-top"><span class="keu-w-ik">' + esc(w.ikon || '👛') + '</span><button class="keu-w-edit" data-a="wedit" data-id="' + w.id + '" aria-label="Ubah dompet">⋯</button></div>'
+          + '<div class="keu-w-n">' + esc(w.nama) + '</div><div class="keu-w-v' + (b < 0 ? ' neg' : '') + '">' + rp(b) + '</div>'
+          + '<div class="keu-w-b">' + (PEMILIK[w.pemilik] || 'Bersama') + (w.privat ? ' · 🔒' : '') + '</div></div>';
+      });
+      h += '<button class="keu-w keu-w-add" data-a="wbaru"><span>＋</span>Dompet baru</button></div>';
+    }
+    var kats = Object.keys(ms.kat).map(function (k) { return [k, ms.kat[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 6);
+    if (kats.length) {
+      h += '<div class="keu-sec">Pengeluaran per kategori</div><div class="keu-cats">';
+      kats.forEach(function (c) {
+        var pct = ms.keluar ? Math.round(c[1] / ms.keluar * 100) : 0;
+        h += '<div class="keu-cat"><span class="keu-cat-i">' + katIcon('keluar', c[0]) + '</span><div class="keu-cat-m"><div class="keu-cat-t"><b>' + esc(c[0]) + '</b><em>' + rp(c[1]) + '</em></div><div class="keu-bar"><i style="width:' + pct + '%"></i></div></div></div>';
+      });
+      h += '</div>';
+    }
+    el.innerHTML = h;
+  }
+
+  function filterTx() {
+    var q = st.q.trim().toLowerCase();
+    return txList().filter(function (t) {
+      if ((t.tgl || '').slice(0, 7) !== st.month) return false;
+      if (st.fj && t.jenis !== st.fj) return false;
+      if (st.fw && t.dompet !== st.fw && t.ke !== st.fw) return false;
+      if (q && ((t.catatan || '') + ' ' + (t.kat || '')).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    }).sort(function (a, b) { return (b.tgl || '').localeCompare(a.tgl || '') || (b.ts || 0) - (a.ts || 0); });
+  }
+  function renderRiwayatList() {
+    var el = $('keu-rlist'); if (!el) return;
+    var list = filterTx(), h = '', last = '', masuk = 0, keluar = 0;
+    if (!list.length) { el.innerHTML = '<div class="keu-empty"><div>🧾</div><b>Belum ada transaksi</b><p>Tidak ada catatan untuk filter ini.</p></div>'; return; }
+    list.forEach(function (t) {
+      if (t.tgl !== last) {
+        var d = new Date(t.tgl + 'T00:00:00');
+        h += '<div class="keu-day">' + HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN[d.getMonth()].slice(0, 3) + '</div>'; last = t.tgl;
+      }
+      var j = +t.jumlah || 0, title, sub, amt, cls, ico;
+      if (t.jenis === 'transfer') {
+        title = 'Transfer'; ico = '⇄'; cls = 'tf'; amt = rp(j);
+        sub = wname(t.dompet) + ' → ' + wname(t.ke) + (t.biaya ? ' · biaya ' + rp(t.biaya) : '');
+        if (t.biaya) keluar += +t.biaya;
+      } else {
+        title = t.kat || (t.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'); ico = katIcon(t.jenis, t.kat);
+        cls = t.jenis === 'masuk' ? 'in' : 'out'; amt = (t.jenis === 'masuk' ? '+' : '−') + rp(j).replace('Rp', 'Rp');
+        sub = wname(t.dompet);
+        var w = K.wallets[t.dompet];
+        if (w && canSeeW(w)) { if (t.jenis === 'masuk') masuk += j; else keluar += j; }
+      }
+      if (t.catatan) sub += ' · ' + esc(t.catatan); else sub = (t.jenis === 'transfer') ? sub : esc(sub);
+      if (t.oleh && PEMILIK[t.oleh]) sub += ' · ' + PEMILIK[t.oleh];
+      h += '<button class="keu-row" data-a="tedit" data-id="' + t.id + '"><span class="keu-row-i ' + cls + '">' + ico + '</span><span class="keu-row-m"><b>' + esc(title) + '</b><small>' + sub + '</small></span><span class="keu-row-a ' + cls + '">' + amt + '</span></button>';
+    });
+    h += '<div class="keu-foot"><span>Masuk <b class="in">' + rp(masuk) + '</b></span><span>Keluar <b class="out">' + rp(keluar) + '</b></span></div>';
+    el.innerHTML = h;
+  }
+  function renderRiwayat() {
+    var el = $('keu-riwayat'); if (!el) return;
+    var ws = walletsList(), h = monthNav();
+    h += '<div class="keu-chips">';
+    [['', 'Semua'], ['masuk', 'Masuk'], ['keluar', 'Keluar'], ['transfer', 'Transfer']].forEach(function (c) {
+      h += '<button class="' + (st.fj === c[0] ? 'on' : '') + '" data-a="fj" data-j="' + c[0] + '">' + c[1] + '</button>';
+    });
+    h += '</div><div class="keu-filters"><select id="keu-fw" aria-label="Filter dompet"><option value="">Semua dompet</option>';
+    ws.forEach(function (w) { h += '<option value="' + w.id + '"' + (st.fw === w.id ? ' selected' : '') + '>' + esc((w.ikon || '') + ' ' + w.nama) + '</option>'; });
+    h += '</select><input id="keu-q" type="search" placeholder="Cari catatan" value="' + esc(st.q) + '" aria-label="Cari catatan"></div>';
+    h += '<div id="keu-rlist"></div><button class="keu-csv" data-a="csv">⬇ Unduh CSV bulan ini</button>';
+    el.innerHTML = h;
+    renderRiwayatList();
+  }
+  function renderAll() { renderDompet(); renderRiwayat(); if (st.form && st.form.open) { /* form tetap */ } }
+  window.keuRender = renderAll;
+
+  /* ---------- lembar isian ---------- */
+  function sheet(html) {
+    var s = $('keu-sheet');
+    if (!s) { s = document.createElement('div'); s.id = 'keu-sheet'; document.body.appendChild(s); s.addEventListener('click', onClick); s.addEventListener('input', onInput); }
+    s.innerHTML = html ? '<div class="keu-bg" data-a="tutup"></div><div class="keu-sh" role="dialog" aria-modal="true">' + html + '</div>' : '';
+    s.classList.toggle('open', !!html);
+    document.body.classList.toggle('keu-lock', !!html);
+  }
+  function readTx() {
+    var f = st.form; if (!f) return;
+    if ($('keu-f-jml')) f.jumlah = num($('keu-f-jml').value);
+    if ($('keu-f-dom')) f.dompet = $('keu-f-dom').value;
+    if ($('keu-f-ke')) f.ke = $('keu-f-ke').value;
+    if ($('keu-f-biaya')) f.biaya = num($('keu-f-biaya').value);
+    if ($('keu-f-tgl')) f.tgl = $('keu-f-tgl').value;
+    if ($('keu-f-cat')) f.catatan = $('keu-f-cat').value;
+    if ($('keu-f-oleh')) f.oleh = $('keu-f-oleh').value;
+  }
+  function walletOpts(sel, skip) {
+    var h = '';
+    walletsList().forEach(function (w) { if (w.id !== skip) h += '<option value="' + w.id + '"' + (w.id === sel ? ' selected' : '') + '>' + esc((w.ikon || '') + ' ' + w.nama) + '</option>'; });
+    return h;
+  }
+  function openTx(jenis, id) {
+    if (!walletsList().length) { toast('Buat dompet dulu'); openWallet(); return; }
+    var oleh = 'suami'; try { oleh = localStorage.getItem('rumara_keu_oleh') || (pinOn() && window.currentRole !== 'keluarga' ? window.currentRole : 'suami'); } catch (e) {}
+    if (id && K.tx[id]) { var t = K.tx[id]; st.form = { type: 'tx', id: id, jenis: t.jenis, jumlah: t.jumlah, dompet: t.dompet, ke: t.ke || '', biaya: t.biaya || 0, kat: t.kat || '', tgl: t.tgl, catatan: t.catatan || '', oleh: t.oleh || oleh, ts: t.ts }; }
+    else st.form = { type: 'tx', id: '', jenis: jenis, jumlah: 0, dompet: st.fw && K.wallets[st.fw] ? st.fw : walletsList()[0].id, ke: '', biaya: 0, kat: '', tgl: ymd(new Date()), catatan: '', oleh: oleh };
+    drawTx();
+  }
+  function drawTx() {
+    var f = st.form, ws = walletsList(), judul = { masuk: 'Pemasukan', keluar: 'Pengeluaran', transfer: 'Transfer antar dompet' }[f.jenis];
+    var h = '<div class="keu-sh-h"><b>' + (f.id ? 'Ubah ' : '') + judul + '</b><button data-a="tutup" aria-label="Tutup">✕</button></div>';
+    h += '<div class="keu-seg">';
+    [['masuk', 'Masuk'], ['keluar', 'Keluar'], ['transfer', 'Transfer']].forEach(function (c) { h += '<button class="' + (f.jenis === c[0] ? 'on ' + c[0] : '') + '" data-a="sj" data-j="' + c[0] + '">' + c[1] + '</button>'; });
+    h += '</div>';
+    h += '<label class="keu-l">Jumlah</label><div class="keu-money"><span>Rp</span><input id="keu-f-jml" inputmode="numeric" autocomplete="off" placeholder="0" value="' + fmtInput(f.jumlah) + '"></div>';
+    h += '<label class="keu-l">' + (f.jenis === 'transfer' ? 'Dari dompet' : 'Dompet') + '</label><select id="keu-f-dom">' + walletOpts(f.dompet) + '</select>';
+    if (f.jenis === 'transfer') {
+      h += '<label class="keu-l">Ke dompet</label><select id="keu-f-ke">' + walletOpts(f.ke || '', f.dompet) + '</select>';
+      h += '<label class="keu-l">Biaya admin (opsional)</label><div class="keu-money"><span>Rp</span><input id="keu-f-biaya" inputmode="numeric" autocomplete="off" placeholder="0" value="' + fmtInput(f.biaya) + '"></div>';
+    } else {
+      h += '<label class="keu-l">Kategori</label><div class="keu-kats">';
+      (f.jenis === 'masuk' ? KAT_MASUK : KAT_KELUAR).forEach(function (c) { h += '<button class="' + (f.kat === c[0] ? 'on' : '') + '" data-a="kat" data-k="' + c[0] + '">' + c[1] + ' ' + c[0] + '</button>'; });
+      h += '</div>';
+    }
+    h += '<div class="keu-two"><div><label class="keu-l">Tanggal</label><input type="date" id="keu-f-tgl" value="' + esc(f.tgl) + '"></div>'
+      + '<div><label class="keu-l">Dicatat oleh</label><select id="keu-f-oleh"><option value="suami"' + (f.oleh === 'suami' ? ' selected' : '') + '>Suami</option><option value="istri"' + (f.oleh === 'istri' ? ' selected' : '') + '>Istri</option></select></div></div>';
+    h += '<label class="keu-l">Catatan</label><input id="keu-f-cat" maxlength="80" placeholder="Opsional" value="' + esc(f.catatan) + '">';
+    h += '<div class="keu-btns">' + (f.id ? '<button class="keu-del" data-a="thapus">Hapus</button>' : '') + '<button class="keu-save ' + f.jenis + '" data-a="tsimpan">Simpan</button></div>';
+    sheet(h);
+    if (f.jenis === 'transfer' && $('keu-f-ke')) { f.ke = $('keu-f-ke').value; }
+  }
+  function saveTx() {
+    readTx(); var f = st.form;
+    if (!f.jumlah || f.jumlah < 1) { toast('Isi jumlahnya'); return; }
+    if (!f.dompet || !K.wallets[f.dompet]) { toast('Pilih dompet'); return; }
+    if (f.jenis === 'transfer') {
+      if (!f.ke || !K.wallets[f.ke]) { toast('Pilih dompet tujuan'); return; }
+      if (f.ke === f.dompet) { toast('Dompet asal dan tujuan harus beda'); return; }
+    }
+    if (!f.tgl) f.tgl = ymd(new Date());
+    var o = { jenis: f.jenis, jumlah: f.jumlah, dompet: f.dompet, tgl: f.tgl, catatan: f.catatan.trim(), oleh: f.oleh, ts: f.ts || Date.now() };
+    if (f.jenis === 'transfer') { o.ke = f.ke; o.biaya = f.biaya || 0; } else { o.kat = f.kat || 'Lainnya'; }
+    try { localStorage.setItem('rumara_keu_oleh', f.oleh); } catch (e) {}
+    st.month = f.tgl.slice(0, 7);
+    put('t', f.id || uid(), o);
+    sheet(''); st.form = null; toast('Tersimpan ✓');
+  }
+
+  function openWallet(id) {
+    var w = id && K.wallets[id];
+    st.form = { type: 'w', id: id || '', nama: w ? w.nama : '', ikon: w ? w.ikon : IKON[0], warna: w ? w.warna : WARNA[0], pemilik: w ? w.pemilik : 'bersama', privat: w ? !!w.privat : false, saldoAwal: w ? w.saldoAwal : 0 };
+    drawWallet();
+  }
+  function readW() {
+    var f = st.form; if (!f) return;
+    if ($('keu-w-nama')) f.nama = $('keu-w-nama').value;
+    if ($('keu-w-saldo')) f.saldoAwal = num($('keu-w-saldo').value);
+    if ($('keu-w-pem')) f.pemilik = $('keu-w-pem').value;
+    if ($('keu-w-priv')) f.privat = $('keu-w-priv').checked;
+  }
+  function drawWallet() {
+    var f = st.form;
+    var h = '<div class="keu-sh-h"><b>' + (f.id ? 'Ubah dompet' : 'Dompet baru') + '</b><button data-a="tutup" aria-label="Tutup">✕</button></div>';
+    h += '<label class="keu-l">Nama dompet</label><input id="keu-w-nama" maxlength="30" placeholder="Contoh: Tunai harian" value="' + esc(f.nama) + '">';
+    h += '<label class="keu-l">Ikon</label><div class="keu-ikons">';
+    IKON.forEach(function (i) { h += '<button class="' + (f.ikon === i ? 'on' : '') + '" data-a="wikon" data-i="' + i + '">' + i + '</button>'; });
+    h += '</div><label class="keu-l">Warna</label><div class="keu-warnas">';
+    WARNA.forEach(function (c) { h += '<button class="' + (f.warna === c ? 'on' : '') + '" style="background:' + c + '" data-a="wwarna" data-c="' + c + '" aria-label="Warna"></button>'; });
+    h += '</div><div class="keu-two"><div><label class="keu-l">Milik</label><select id="keu-w-pem"><option value="bersama"' + (f.pemilik === 'bersama' ? ' selected' : '') + '>Bersama</option><option value="suami"' + (f.pemilik === 'suami' ? ' selected' : '') + '>Suami</option><option value="istri"' + (f.pemilik === 'istri' ? ' selected' : '') + '>Istri</option></select></div>'
+      + '<div><label class="keu-l">Saldo awal</label><div class="keu-money"><span>Rp</span><input id="keu-w-saldo" inputmode="numeric" autocomplete="off" placeholder="0" value="' + fmtInput(f.saldoAwal) + '"></div></div></div>';
+    h += '<label class="keu-chk"><input type="checkbox" id="keu-w-priv"' + (f.privat ? ' checked' : '') + '> Sembunyikan dari pasangan <small>(berlaku saat PIN dan peran aktif)</small></label>';
+    h += '<div class="keu-btns">' + (f.id ? '<button class="keu-del" data-a="whapus">Hapus</button>' : '') + '<button class="keu-save masuk" data-a="wsimpan">Simpan</button></div>';
+    sheet(h);
+  }
+  function saveWallet() {
+    readW(); var f = st.form;
+    if (!f.nama.trim()) { toast('Isi nama dompet'); return; }
+    var old = f.id && K.wallets[f.id];
+    put('w', f.id || uid(), { nama: f.nama.trim(), ikon: f.ikon, warna: f.warna, pemilik: f.pemilik, privat: !!f.privat, saldoAwal: f.saldoAwal || 0, urut: old ? (old.urut || 0) : Date.now() });
+    sheet(''); st.form = null; toast('Dompet tersimpan ✓');
+  }
+  function deleteWallet(id) {
+    var used = Object.keys(K.tx).some(function (k) { return K.tx[k].dompet === id || K.tx[k].ke === id; });
+    if (used) { toast('Masih ada transaksi di dompet ini. Hapus transaksinya dulu.'); return; }
+    if (!confirm('Hapus dompet ini?')) return;
+    del('w', id); sheet(''); st.form = null;
+  }
+
+  /* ---------- CSV ---------- */
+  function csv() {
+    var rows = [['Tanggal', 'Jenis', 'Kategori', 'Dompet', 'Ke dompet', 'Jumlah', 'Biaya', 'Catatan', 'Oleh']];
+    filterTx().forEach(function (t) {
+      var nm = function (id) { var w = K.wallets[id]; return w && canSeeW(w) ? w.nama : 'Pribadi'; };
+      rows.push([t.tgl, t.jenis, t.kat || '', nm(t.dompet), t.ke ? nm(t.ke) : '', t.jumlah, t.biaya || '', t.catatan || '', t.oleh || '']);
+    });
+    var text = '﻿' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'rumara-keuangan-' + st.month + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  /* ---------- toast & event ---------- */
+  var tt;
+  function toast(msg) {
+    var t = $('keu-toast');
+    if (!t) { t = document.createElement('div'); t.id = 'keu-toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+  function onInput(e) {
+    var id = e.target.id;
+    if (id === 'keu-f-jml' || id === 'keu-f-biaya' || id === 'keu-w-saldo') { e.target.value = fmtInput(e.target.value); }
+    else if (id === 'keu-q') { st.q = e.target.value; renderRiwayatList(); }
+  }
+  function onClick(e) {
+    var b = e.target.closest('[data-a]'); if (!b) return;
+    var a = b.getAttribute('data-a');
+    if (a === 'wlihat' && e.target.closest('[data-a="wedit"]')) return;
+    switch (a) {
+      case 'bln': st.month = shiftMonth(st.month, +b.getAttribute('data-d')); renderAll(); break;
+      case 'tx': openTx(b.getAttribute('data-j')); break;
+      case 'tedit': openTx('', b.getAttribute('data-id')); break;
+      case 'sj': readTx(); st.form.jenis = b.getAttribute('data-j'); st.form.kat = ''; drawTx(); break;
+      case 'kat': st.form.kat = b.getAttribute('data-k'); readTx(); drawTx(); break;
+      case 'tsimpan': saveTx(); break;
+      case 'thapus': if (confirm('Hapus transaksi ini?')) { del('t', st.form.id); sheet(''); st.form = null; toast('Dihapus'); } break;
+      case 'wbaru': openWallet(); break;
+      case 'wedit': e.stopPropagation(); openWallet(b.getAttribute('data-id')); break;
+      case 'wlihat':
+        st.fw = b.getAttribute('data-id'); renderAll();
+        var tb = document.querySelectorAll('.fin-tab'); for (var i = 0; i < tb.length; i++) if (/Riwayat/.test(tb[i].textContent)) { window.switchFinTab('riwayat', tb[i]); break; }
+        break;
+      case 'wcepat': put('w', uid(), { nama: b.getAttribute('data-n'), ikon: b.getAttribute('data-i'), warna: WARNA[Object.keys(K.wallets).length % WARNA.length], pemilik: 'bersama', privat: false, saldoAwal: 0, urut: Date.now() }); toast('Dompet dibuat. Atur saldo awal lewat ⋯'); break;
+      case 'wikon': readW(); st.form.ikon = b.getAttribute('data-i'); drawWallet(); break;
+      case 'wwarna': readW(); st.form.warna = b.getAttribute('data-c'); drawWallet(); break;
+      case 'wsimpan': saveWallet(); break;
+      case 'whapus': deleteWallet(st.form.id); break;
+      case 'fj': st.fj = b.getAttribute('data-j'); renderRiwayat(); break;
+      case 'csv': csv(); break;
+      case 'tutup': sheet(''); st.form = null; break;
+    }
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    ['keu-dompet', 'keu-riwayat'].forEach(function (id) { var el = $(id); if (el) { el.addEventListener('click', onClick); el.addEventListener('change', function (e) { if (e.target.id === 'keu-fw') { st.fw = e.target.value; renderRiwayatList(); } }); el.addEventListener('input', onInput); } });
+    renderAll();
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'keu-f-dom' && st.form && st.form.type === 'tx' && st.form.jenis === 'transfer') { readTx(); drawTx(); }
   });
 })();

@@ -16,7 +16,7 @@
   //   3. Ganti nilai PIN_HASH di bawah ini
   // ═══════════════════════════════════════════════════════
   const PIN_HASH    = 'b446cdb79227871c27c8b3bd88f7370d716e67416a6617f7bfde99600f248deb'; // SHA-256 dari PIN
-  const PIN_ENABLED = false; // ← ubah ke true untuk menyalakan kunci PIN lagi
+  const PIN_ENABLED = true; // PIN 6 digit aktif sementara; login email (AUTH_ENABLED) menyusul
   // ── LOGIN AKUN (menggantikan PIN) ──────────────────────────────
   // Nyalakan setelah akun dibuat di Firebase (Authentication → Users).
   // Peran ditentukan dari email. Isi email asli ketiga akun di bawah.
@@ -66,6 +66,7 @@
     window.__rumaraUnlock = unlockApp;
     applyRole(role);
     document.body.classList.add('app-unlocked');
+    document.dispatchEvent(new Event('rumara-unlocked'));
     if (PIN_ENABLED) { try { localStorage.setItem(STORAGE_KEY, String(Date.now())); localStorage.setItem(ROLE_KEY, role); } catch(e) {} }
     const screen = document.querySelector('.pin-lock-screen');
     if (screen) {
@@ -1813,8 +1814,12 @@ renderAgenda();
     merge();
   }
   window.initKeuangan = function () {
+    if (!document.body.classList.contains('app-unlocked')) {   // tunggu sampai PIN dimasukkan (peran diketahui)
+      document.addEventListener('rumara-unlocked', function once() { document.removeEventListener('rumara-unlocked', once); window.initKeuangan(); });
+      return;
+    }
     try {
-      var uid = window.currentUid || 'lokal';
+      var uid = window.currentUid || ('peran_' + (window.currentRole || 'suami'));
       refs = {
         wb: db.ref('keuangan/wallets'), tb: db.ref('keuangan/tx'),
         wp: db.ref('pribadi/' + uid + '/keuangan/wallets'), tp: db.ref('pribadi/' + uid + '/keuangan/tx')

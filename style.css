@@ -3682,3 +3682,9 @@ body.keu-lock { overflow: hidden; }
 #login-go:disabled { opacity: .6; }
 #login-box small { display: block; margin-top: 12px; color: #8a93a3; font-size: 12px; }
 body.auth-on #btn-akses { display: none !important; }
+
+/* Pilih peran setelah PIN */
+#role-pick[hidden] { display: none; }
+.role-pick-btns { display: grid; gap: 10px; margin-top: 16px; }
+.role-pick-btns button { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; border-radius: 14px; padding: 15px; font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer; }
+.role-pick-btns button:active { background: rgba(255,255,255,.25); }

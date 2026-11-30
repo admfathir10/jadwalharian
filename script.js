@@ -102,8 +102,13 @@
   async function checkPin() {
     const inputHash = await sha256(enteredPin);
     let role = null;
-    if (inputHash === PIN_HASH) role = 'suami';
-    else {
+    if (inputHash === PIN_HASH) {
+      // Satu PIN untuk semua: pilih dulu siapa yang masuk
+      const errEl = document.getElementById('pin-error'); if (errEl) errEl.textContent = '';
+      document.getElementById('pin-lock-box').hidden = true;
+      document.getElementById('role-pick').hidden = false;
+      return;
+    } else {
       const akses = await fetchAkses();
       if (akses) {
         if (akses.istri && inputHash === akses.istri) role = 'istri';
@@ -121,6 +126,8 @@
       setTimeout(refreshDots, 600);
     }
   }
+
+  window.pilihPeran = function(r) { unlockApp(r); };
 
   window.pinPress = function(digit) {
     if (document.body.classList.contains('app-unlocked')) return;

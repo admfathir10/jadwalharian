@@ -1,0 +1,24 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "todos":     { ".read": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI' || auth.token.email == 'ANAK')", ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+    "menu":      { ".read": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI' || auth.token.email == 'ANAK')", ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+    "bahan":     { ".read": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI' || auth.token.email == 'ANAK')", ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+
+    "fin_alloc": { ".read": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')", ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+    "keuangan":  { ".read": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')", ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+
+    "pribadi": {
+      "$uid": {
+        ".read":  "auth != null && auth.uid == $uid && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')",
+        ".write": "auth != null && auth.uid == $uid && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')"
+      }
+    },
+
+    "agenda":     { ".read": true, ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+    "push_subs":  { ".read": true, ".write": true },
+    "push_sent":  { ".read": true, ".write": true }
+  }
+}

@@ -17,6 +17,17 @@
   // ═══════════════════════════════════════════════════════
   const PIN_HASH    = 'b446cdb79227871c27c8b3bd88f7370d716e67416a6617f7bfde99600f248deb'; // SHA-256 dari PIN
   const PIN_ENABLED = false; // ← ubah ke true untuk menyalakan kunci PIN lagi
+  // ── LOGIN AKUN (menggantikan PIN) ──────────────────────────────
+  // Nyalakan setelah akun dibuat di Firebase (Authentication → Users).
+  // Peran ditentukan dari email. Isi email asli ketiga akun di bawah.
+  const AUTH_ENABLED = false;
+  const AKUN = { suami: 'GANTI-suami@email.com', istri: 'GANTI-istri@email.com', keluarga: 'GANTI-anak@email.com' };
+  window.AUTH_ENABLED = AUTH_ENABLED;
+  window.rumaraRoleFor = function (email) {
+    email = String(email || '').toLowerCase();
+    for (const r in AKUN) if (AKUN[r].toLowerCase() === email) return r;
+    return null;
+  };
   const STORAGE_KEY = 'jk_pin_unlock';
   const ROLE_KEY    = 'jk_role';
   const ROLE_LABEL  = { suami: 'Suami', istri: 'Istri', keluarga: 'Keluarga' };
@@ -52,6 +63,7 @@
 
   function unlockApp(role) {
     role = role || 'suami';
+    window.__rumaraUnlock = unlockApp;
     applyRole(role);
     document.body.classList.add('app-unlocked');
     if (PIN_ENABLED) { try { localStorage.setItem(STORAGE_KEY, String(Date.now())); localStorage.setItem(ROLE_KEY, role); } catch(e) {} }
@@ -128,6 +140,7 @@
 
   // Kunci ulang aplikasi (ganti pengguna)
   window.kunciAplikasi = function() {
+    if (AUTH_ENABLED && window.firebase && firebase.apps.length) { firebase.auth().signOut().then(function(){ location.reload(); }); return; }
     try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(ROLE_KEY); } catch(e) {}
     location.reload();
   };
@@ -166,7 +179,13 @@
     } catch (e) { info.textContent = 'Gagal menyimpan. Periksa koneksi.'; }
   };
 
+  window.__rumaraUnlock = unlockApp;
   document.addEventListener('DOMContentLoaded', function() {
+    if (AUTH_ENABLED) {
+      document.body.classList.add('auth-on', 'pin-off');
+      const ps = document.querySelector('.pin-lock-screen'); if (ps) ps.style.display = 'none';
+      return;   // dibuka oleh login (lihat initFirebase)
+    }
     if (!PIN_ENABLED) {
       document.body.classList.add('pin-off');
       unlockApp('suami');
@@ -196,6 +215,9 @@ let db      = null;
 let todosRef = null;
 let isFirebaseReady = false;
 
+// Kunci web Firebase (bukan rahasia, aman di kode). Ambil dari Firebase → Project settings → Your apps.
+const FIREBASE_API_KEY = 'GANTI-API-KEY';
+
 function initFirebase() {
   if (DATABASE_URL.startsWith('GANTI')) {
     setSyncStatus('error', 'Belum dikonfigurasi — pakai data lokal');
@@ -203,34 +225,86 @@ function initFirebase() {
     return;
   }
   try {
-    const app = firebase.initializeApp({ databaseURL: DATABASE_URL });
+    const cfg = { databaseURL: DATABASE_URL };
+    if (window.AUTH_ENABLED) {
+      cfg.apiKey = FIREBASE_API_KEY;
+      cfg.authDomain = 'jadwal-keluarga-17b86.firebaseapp.com';
+      cfg.projectId = 'jadwal-keluarga-17b86';
+    }
+    const app = firebase.initializeApp(cfg);
     db        = firebase.database(app);
     todosRef  = db.ref('todos');
-
-    db.ref('.info/connected').on('value', snap => {
-      setSyncStatus(snap.val() ? 'connected' : 'offline', snap.val() ? 'Tersync ✓' : 'Offline — data lokal');
-    });
-
-    todosRef.on('value', snap => {
-      const raw = snap.val();
-      todos = raw ? Object.entries(raw).map(([fbKey, v]) => ({ ...v, fbKey })) : [];
-      renderTodos();
-    }, err => {
-      setSyncStatus('error', 'Gagal: ' + err.code);
-      loadFromLocal();
-    });
-
     isFirebaseReady = true;
-    setTimeout(initMenuFirebase, 0);
-    setTimeout(initFinAllocFirebase, 0);
-    setTimeout(function(){ if (window.initKeuangan) window.initKeuangan(); }, 0);
-    setTimeout(initAgendaFirebase, 0);
+
+    if (!window.AUTH_ENABLED) { startFirebaseListeners(); return; }
+
+    // Mode login akun: data baru dibaca setelah masuk
+    let started = false;
+    firebase.auth().onAuthStateChanged(function (user) {
+      const ls = document.getElementById('login-screen');
+      if (!user) { started = false; if (ls) ls.hidden = false; return; }
+      const role = window.rumaraRoleFor(user.email);
+      if (!role) {
+        firebase.auth().signOut();
+        showLoginError('Akun ini belum terdaftar di Rumara.');
+        if (ls) ls.hidden = false;
+        return;
+      }
+      window.currentUid = user.uid;
+      if (ls) ls.hidden = true;
+      if (window.__rumaraUnlock) window.__rumaraUnlock(role);
+      if (!started) { started = true; startFirebaseListeners(); }
+    });
   } catch(e) {
     setSyncStatus('error', 'Error Firebase');
     console.error(e);
     loadFromLocal();
   }
 }
+
+function startFirebaseListeners() {
+  db.ref('.info/connected').on('value', snap => {
+    setSyncStatus(snap.val() ? 'connected' : 'offline', snap.val() ? 'Tersync ✓' : 'Offline — data lokal');
+  });
+
+  todosRef.on('value', snap => {
+    const raw = snap.val();
+    todos = raw ? Object.entries(raw).map(([fbKey, v]) => ({ ...v, fbKey })) : [];
+    renderTodos();
+  }, err => {
+    setSyncStatus('error', 'Gagal: ' + err.code);
+    loadFromLocal();
+  });
+
+  setTimeout(initMenuFirebase, 0);
+  setTimeout(initFinAllocFirebase, 0);
+  setTimeout(function(){ if (window.initKeuangan) window.initKeuangan(); }, 0);
+  setTimeout(initAgendaFirebase, 0);
+}
+
+function showLoginError(msg) {
+  const e = document.getElementById('login-err');
+  if (e) e.textContent = msg || '';
+}
+
+window.loginRumara = function (ev) {
+  if (ev) ev.preventDefault();
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-pass').value;
+  const btn   = document.getElementById('login-go');
+  showLoginError('');
+  if (!window.firebase || !firebase.apps.length) { showLoginError('Belum terhubung ke server. Coba lagi.'); return false; }
+  btn.disabled = true; btn.textContent = 'Masuk…';
+  firebase.auth().signInWithEmailAndPassword(email, pass)
+    .catch(function (e) {
+      const c = e && e.code || '';
+      showLoginError(/network/.test(c) ? 'Tidak ada koneksi internet.'
+        : /too-many/.test(c) ? 'Terlalu sering mencoba. Tunggu sebentar.'
+        : 'Email atau kata sandi salah.');
+    })
+    .then(function () { btn.disabled = false; btn.textContent = 'Masuk'; });
+  return false;
+};
 
 function setSyncStatus(state, msg) {
   const dot  = document.getElementById('sync-dot');
@@ -1703,45 +1777,66 @@ renderAgenda();
   function fmtInput(v) { var n = num(v); return n ? n.toLocaleString('id-ID') : ''; }
   function $(id) { return document.getElementById(id); }
 
-  /* ---------- penyimpanan ---------- */
-  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(K)); } catch (e) {} }
-  function loadLocal() {
-    try { var r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r) K = { wallets: r.wallets || {}, tx: r.tx || {} }; } catch (e) {}
+  /* ---------- penyimpanan ----------
+     Dua ruang: "bersama" (keuangan/…) dan "pribadi" (pribadi/<uid>/keuangan/…).
+     Dompet dan transaksi tinggal di ruang tempat ia dibuat. */
+  var R = { wb: {}, tb: {}, wp: {}, tp: {} };   // data mentah per sumber
+  var WHERE = {};                                 // id -> 'b' | 'p'
+  var refs = null;
+  function merge() {
+    K = { wallets: {}, tx: {} }; WHERE = {};
+    [['wb', 'wallets', 'b'], ['wp', 'wallets', 'p'], ['tb', 'tx', 'b'], ['tp', 'tx', 'p']].forEach(function (m) {
+      var src = R[m[0]] || {};
+      Object.keys(src).forEach(function (id) { K[m[1]][id] = src[id]; WHERE[id] = m[2]; });
+    });
     renderAll();
   }
-  function put(kind, id, obj) {
-    var ref = kind === 'w' ? refW : refT, bag = kind === 'w' ? K.wallets : K.tx;
-    bag[id] = obj;
-    if (ref) { ref.child(id).set(obj).catch(function () { toast('Gagal menyimpan ke server'); }); } else { saveLocal(); }
-    renderAll();
+  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify({ R: R })); } catch (e) {} }
+  function loadLocal() {
+    refs = null;
+    try { var r = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (r && r.R) R = { wb: r.R.wb || {}, tb: r.R.tb || {}, wp: r.R.wp || {}, tp: r.R.tp || {} }; } catch (e) {}
+    merge();
+  }
+  function srcKey(kind, sp) { return (kind === 'w' ? 'w' : 't') + sp; }
+  function put(kind, id, obj, sp) {
+    sp = sp || WHERE[id] || 'b';
+    var k = srcKey(kind, sp);
+    R[k][id] = obj;
+    if (refs) { refs[k].child(id).set(obj).catch(function () { toast('Gagal menyimpan ke server'); }); } else { saveLocal(); }
+    merge();
   }
   function del(kind, id) {
-    var ref = kind === 'w' ? refW : refT, bag = kind === 'w' ? K.wallets : K.tx;
-    delete bag[id];
-    if (ref) { ref.child(id).remove(); } else { saveLocal(); }
-    renderAll();
+    var sp = WHERE[id]; if (!sp) return;
+    var k = srcKey(kind, sp);
+    delete R[k][id];
+    if (refs) { refs[k].child(id).remove(); } else { saveLocal(); }
+    merge();
   }
   window.initKeuangan = function () {
     try {
-      refW = db.ref('keuangan/wallets'); refT = db.ref('keuangan/tx');
-      refW.on('value', function (s) { K.wallets = s.val() || {}; renderAll(); }, function () { refW = refT = null; loadLocal(); });
-      refT.on('value', function (s) { K.tx = s.val() || {}; renderAll(); }, function () { refW = refT = null; loadLocal(); });
-    } catch (e) { refW = refT = null; loadLocal(); }
+      var uid = window.currentUid || 'lokal';
+      refs = {
+        wb: db.ref('keuangan/wallets'), tb: db.ref('keuangan/tx'),
+        wp: db.ref('pribadi/' + uid + '/keuangan/wallets'), tp: db.ref('pribadi/' + uid + '/keuangan/tx')
+      };
+      Object.keys(refs).forEach(function (k) {
+        refs[k].on('value', function (sn) { R[k] = sn.val() || {}; merge(); }, function () {
+          // tanpa izin (mis. akun anak): ruang itu dikosongkan, tidak jatuh ke mode lokal
+          R[k] = {}; merge();
+        });
+      });
+    } catch (e) { loadLocal(); }
   };
   window.initKeuanganLocal = loadLocal;
 
   /* ---------- hitung ---------- */
-  function pinOn() { return !document.body.classList.contains('pin-off'); }
-  function canSeeW(w) { if (!pinOn()) return true; return !w.privat || w.pemilik === 'bersama' || w.pemilik === window.currentRole; }
   function walletsList() {
     return Object.keys(K.wallets).map(function (id) { var w = K.wallets[id]; w.id = id; return w; })
-      .filter(canSeeW).sort(function (a, b) { return (a.urut || 0) - (b.urut || 0); });
+      .sort(function (a, b) { return (a.urut || 0) - (b.urut || 0); });
   }
-  function wname(id) { var w = K.wallets[id]; if (!w) return 'Dompet dihapus'; return canSeeW(w) ? (w.ikon || '') + ' ' + w.nama : '🔒 Dompet pribadi'; }
-  function canSeeTx(t) {
-    var a = K.wallets[t.dompet], b = t.ke ? K.wallets[t.ke] : null;
-    return (a && canSeeW(a)) || (b && canSeeW(b));
-  }
+  function wname(id, t) { var w = K.wallets[id]; if (!w) return (t && (t.lintas || t.mirror)) ? '🔒 Dompet pribadi' : 'Dompet dihapus'; return (w.ikon || '') + ' ' + w.nama; }
+  function ruangLabel(id) { return WHERE[id] === 'p' ? '🔒 Pribadi' : 'Bersama'; }
+
   function balances() {
     var bal = {};
     Object.keys(K.wallets).forEach(function (id) { bal[id] = +K.wallets[id].saldoAwal || 0; });
@@ -1751,19 +1846,19 @@ renderAgenda();
       else if (t.jenis === 'keluar' && t.dompet in bal) bal[t.dompet] -= j;
       else if (t.jenis === 'transfer') {
         if (t.dompet in bal) bal[t.dompet] -= j + (+t.biaya || 0);
-        if (t.ke in bal) bal[t.ke] += j;
+        if (!t.lintas && t.ke in bal) bal[t.ke] += j;
       }
     });
     return bal;
   }
   function txList() {
-    return Object.keys(K.tx).map(function (id) { var t = K.tx[id]; t.id = id; return t; }).filter(canSeeTx);
+    return Object.keys(K.tx).map(function (id) { var t = K.tx[id]; t.id = id; return t; });
   }
   function monthStats(month) {
     var s = { masuk: 0, keluar: 0, kat: {} };
     txList().forEach(function (t) {
       if ((t.tgl || '').slice(0, 7) !== month) return;
-      var w = K.wallets[t.dompet]; if (!w || !canSeeW(w)) return;
+      var w = K.wallets[t.dompet]; if (!w || t.mirror) return;
       var j = +t.jumlah || 0;
       if (t.jenis === 'masuk') s.masuk += j;
       else if (t.jenis === 'keluar') { s.keluar += j; s.kat[t.kat || 'Lainnya'] = (s.kat[t.kat || 'Lainnya'] || 0) + j; }
@@ -1795,7 +1890,7 @@ renderAgenda();
     h += '<div class="keu-sec">Dompet</div>';
     if (!ws.length) {
       h += '<div class="keu-empty"><div>👛</div><b>Belum ada dompet</b><p>Buat dompet untuk mulai mencatat. Contoh cepat:</p><div class="keu-quick">'
-        + '<button data-a="wcepat" data-n="Tunai" data-i="💵">💵 Tunai</button><button data-a="wcepat" data-n="Rekening Bank" data-i="🏦">🏦 Bank</button><button data-a="wcepat" data-n="E-Wallet" data-i="📱">📱 E-Wallet</button></div></div>';
+        + '<button data-a="wcepat" data-n="Tunai" data-i="💵">💵 Tunai</button><button data-a="wcepat" data-n="Rekening Bank" data-i="🏦">🏦 Bank</button><button data-a="wcepat" data-n="E-Wallet" data-i="📱">📱 E-Wallet</button><button data-a="wbaru">＋ Lainnya</button></div></div>';
     } else {
       h += '<div class="keu-wgrid">';
       ws.forEach(function (w) {
@@ -1803,7 +1898,7 @@ renderAgenda();
         h += '<div class="keu-w" style="--wc:' + esc(w.warna || WARNA[0]) + '" data-a="wlihat" data-id="' + w.id + '">'
           + '<div class="keu-w-top"><span class="keu-w-ik">' + esc(w.ikon || '👛') + '</span><button class="keu-w-edit" data-a="wedit" data-id="' + w.id + '" aria-label="Ubah dompet">⋯</button></div>'
           + '<div class="keu-w-n">' + esc(w.nama) + '</div><div class="keu-w-v' + (b < 0 ? ' neg' : '') + '">' + rp(b) + '</div>'
-          + '<div class="keu-w-b">' + (PEMILIK[w.pemilik] || 'Bersama') + (w.privat ? ' · 🔒' : '') + '</div></div>';
+          + '<div class="keu-w-b">' + ruangLabel(w.id) + '</div></div>';
       });
       h += '<button class="keu-w keu-w-add" data-a="wbaru"><span>＋</span>Dompet baru</button></div>';
     }
@@ -1823,6 +1918,7 @@ renderAgenda();
     var q = st.q.trim().toLowerCase();
     return txList().filter(function (t) {
       if ((t.tgl || '').slice(0, 7) !== st.month) return false;
+      if (t.mirror && K.tx[t.pair]) return false;
       if (st.fj && t.jenis !== st.fj) return false;
       if (st.fw && t.dompet !== st.fw && t.ke !== st.fw) return false;
       if (q && ((t.catatan || '') + ' ' + (t.kat || '')).toLowerCase().indexOf(q) < 0) return false;
@@ -1841,14 +1937,13 @@ renderAgenda();
       var j = +t.jumlah || 0, title, sub, amt, cls, ico;
       if (t.jenis === 'transfer') {
         title = 'Transfer'; ico = '⇄'; cls = 'tf'; amt = rp(j);
-        sub = wname(t.dompet) + ' → ' + wname(t.ke) + (t.biaya ? ' · biaya ' + rp(t.biaya) : '');
+        sub = wname(t.dompet, t) + ' → ' + wname(t.ke, t) + (t.biaya ? ' · biaya ' + rp(t.biaya) : '');
         if (t.biaya) keluar += +t.biaya;
       } else {
         title = t.kat || (t.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'); ico = katIcon(t.jenis, t.kat);
         cls = t.jenis === 'masuk' ? 'in' : 'out'; amt = (t.jenis === 'masuk' ? '+' : '−') + rp(j).replace('Rp', 'Rp');
-        sub = wname(t.dompet);
-        var w = K.wallets[t.dompet];
-        if (w && canSeeW(w)) { if (t.jenis === 'masuk') masuk += j; else keluar += j; }
+        sub = wname(t.dompet, t);
+        if (K.wallets[t.dompet] && !t.mirror) { if (t.jenis === 'masuk') masuk += j; else keluar += j; }
       }
       if (t.catatan) sub += ' · ' + esc(t.catatan); else sub = (t.jenis === 'transfer') ? sub : esc(sub);
       if (t.oleh && PEMILIK[t.oleh]) sub += ' · ' + PEMILIK[t.oleh];
@@ -1899,7 +1994,9 @@ renderAgenda();
   }
   function openTx(jenis, id) {
     if (!walletsList().length) { toast('Buat dompet dulu'); openWallet(); return; }
-    var oleh = 'suami'; try { oleh = localStorage.getItem('rumara_keu_oleh') || (pinOn() && window.currentRole !== 'keluarga' ? window.currentRole : 'suami'); } catch (e) {}
+    var oleh = 'suami'; try { oleh = localStorage.getItem('rumara_keu_oleh') || 'suami'; } catch (e) {}
+    if (window.AUTH_ENABLED && (window.currentRole === 'suami' || window.currentRole === 'istri')) oleh = window.currentRole;
+    if (id && K.tx[id] && K.tx[id].mirror) { toast('Ini transfer dari dompet pribadi. Hapus lewat catatan asalnya.'); return; }
     if (id && K.tx[id]) { var t = K.tx[id]; st.form = { type: 'tx', id: id, jenis: t.jenis, jumlah: t.jumlah, dompet: t.dompet, ke: t.ke || '', biaya: t.biaya || 0, kat: t.kat || '', tgl: t.tgl, catatan: t.catatan || '', oleh: t.oleh || oleh, ts: t.ts }; }
     else st.form = { type: 'tx', id: '', jenis: jenis, jumlah: 0, dompet: st.fw && K.wallets[st.fw] ? st.fw : walletsList()[0].id, ke: '', biaya: 0, kat: '', tgl: ymd(new Date()), catatan: '', oleh: oleh };
     drawTx();
@@ -1940,21 +2037,30 @@ renderAgenda();
     if (f.jenis === 'transfer') { o.ke = f.ke; o.biaya = f.biaya || 0; } else { o.kat = f.kat || 'Lainnya'; }
     try { localStorage.setItem('rumara_keu_oleh', f.oleh); } catch (e) {}
     st.month = f.tgl.slice(0, 7);
-    put('t', f.id || uid(), o);
+    var id = f.id || uid(), sp = WHERE[f.dompet] || 'b', mirror = null;
+    if (f.jenis === 'transfer' && (WHERE[f.ke] || 'b') !== sp) {
+      o.lintas = true; o.pair = 'm_' + id;
+      mirror = { jenis: 'masuk', kat: 'Transfer masuk', jumlah: f.jumlah, dompet: f.ke, tgl: f.tgl, catatan: f.catatan.trim(), oleh: f.oleh, ts: o.ts, mirror: true, pair: id };
+    }
+    if (f.id) {   // ubah: bersihkan catatan lama yang pindah ruang / pasangan lintasnya
+      if (WHERE[f.id] && WHERE[f.id] !== sp) del('t', f.id);
+      if (K.tx['m_' + f.id]) del('t', 'm_' + f.id);
+    }
+    put('t', id, o, sp);
+    if (mirror) put('t', 'm_' + id, mirror, WHERE[f.ke] || 'b');
     sheet(''); st.form = null; toast('Tersimpan ✓');
   }
 
   function openWallet(id) {
     var w = id && K.wallets[id];
-    st.form = { type: 'w', id: id || '', nama: w ? w.nama : '', ikon: w ? w.ikon : IKON[0], warna: w ? w.warna : WARNA[0], pemilik: w ? w.pemilik : 'bersama', privat: w ? !!w.privat : false, saldoAwal: w ? w.saldoAwal : 0 };
+    st.form = { type: 'w', id: id || '', nama: w ? w.nama : '', ikon: w ? w.ikon : IKON[0], warna: w ? w.warna : WARNA[0], ruang: id ? (WHERE[id] === 'p' ? 'pribadi' : 'bersama') : 'bersama', saldoAwal: w ? w.saldoAwal : 0 };
     drawWallet();
   }
   function readW() {
     var f = st.form; if (!f) return;
     if ($('keu-w-nama')) f.nama = $('keu-w-nama').value;
     if ($('keu-w-saldo')) f.saldoAwal = num($('keu-w-saldo').value);
-    if ($('keu-w-pem')) f.pemilik = $('keu-w-pem').value;
-    if ($('keu-w-priv')) f.privat = $('keu-w-priv').checked;
+    if ($('keu-w-ruang')) f.ruang = $('keu-w-ruang').value;
   }
   function drawWallet() {
     var f = st.form;
@@ -1964,9 +2070,9 @@ renderAgenda();
     IKON.forEach(function (i) { h += '<button class="' + (f.ikon === i ? 'on' : '') + '" data-a="wikon" data-i="' + i + '">' + i + '</button>'; });
     h += '</div><label class="keu-l">Warna</label><div class="keu-warnas">';
     WARNA.forEach(function (c) { h += '<button class="' + (f.warna === c ? 'on' : '') + '" style="background:' + c + '" data-a="wwarna" data-c="' + c + '" aria-label="Warna"></button>'; });
-    h += '</div><div class="keu-two"><div><label class="keu-l">Milik</label><select id="keu-w-pem"><option value="bersama"' + (f.pemilik === 'bersama' ? ' selected' : '') + '>Bersama</option><option value="suami"' + (f.pemilik === 'suami' ? ' selected' : '') + '>Suami</option><option value="istri"' + (f.pemilik === 'istri' ? ' selected' : '') + '>Istri</option></select></div>'
+    h += '</div><div class="keu-two"><div><label class="keu-l">Ruang</label><select id="keu-w-ruang"' + (f.id ? ' disabled' : '') + '><option value="bersama"' + (f.ruang === 'bersama' ? ' selected' : '') + '>Bersama</option><option value="pribadi"' + (f.ruang === 'pribadi' ? ' selected' : '') + '>🔒 Pribadi</option></select></div>'
       + '<div><label class="keu-l">Saldo awal</label><div class="keu-money"><span>Rp</span><input id="keu-w-saldo" inputmode="numeric" autocomplete="off" placeholder="0" value="' + fmtInput(f.saldoAwal) + '"></div></div></div>';
-    h += '<label class="keu-chk"><input type="checkbox" id="keu-w-priv"' + (f.privat ? ' checked' : '') + '> Sembunyikan dari pasangan <small>(berlaku saat PIN dan peran aktif)</small></label>';
+    h += '<p class="keu-hint">' + (f.ruang === 'pribadi' ? 'Dompet pribadi hanya bisa dilihat akun Anda sendiri.' : 'Dompet bersama bisa dilihat dan dipakai suami dan istri.') + (f.id ? ' Ruang tidak bisa diubah setelah dibuat.' : '') + '</p>';
     h += '<div class="keu-btns">' + (f.id ? '<button class="keu-del" data-a="whapus">Hapus</button>' : '') + '<button class="keu-save masuk" data-a="wsimpan">Simpan</button></div>';
     sheet(h);
   }
@@ -1974,7 +2080,7 @@ renderAgenda();
     readW(); var f = st.form;
     if (!f.nama.trim()) { toast('Isi nama dompet'); return; }
     var old = f.id && K.wallets[f.id];
-    put('w', f.id || uid(), { nama: f.nama.trim(), ikon: f.ikon, warna: f.warna, pemilik: f.pemilik, privat: !!f.privat, saldoAwal: f.saldoAwal || 0, urut: old ? (old.urut || 0) : Date.now() });
+    put('w', f.id || uid(), { nama: f.nama.trim(), ikon: f.ikon, warna: f.warna, saldoAwal: f.saldoAwal || 0, urut: old ? (old.urut || 0) : Date.now() }, f.id ? WHERE[f.id] : (f.ruang === 'pribadi' ? 'p' : 'b'));
     sheet(''); st.form = null; toast('Dompet tersimpan ✓');
   }
   function deleteWallet(id) {
@@ -1988,7 +2094,7 @@ renderAgenda();
   function csv() {
     var rows = [['Tanggal', 'Jenis', 'Kategori', 'Dompet', 'Ke dompet', 'Jumlah', 'Biaya', 'Catatan', 'Oleh']];
     filterTx().forEach(function (t) {
-      var nm = function (id) { var w = K.wallets[id]; return w && canSeeW(w) ? w.nama : 'Pribadi'; };
+      var nm = function (id) { var w = K.wallets[id]; return w ? w.nama : 'Pribadi'; };
       rows.push([t.tgl, t.jenis, t.kat || '', nm(t.dompet), t.ke ? nm(t.ke) : '', t.jumlah, t.biaya || '', t.catatan || '', t.oleh || '']);
     });
     var text = '﻿' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
@@ -2021,14 +2127,14 @@ renderAgenda();
       case 'sj': readTx(); st.form.jenis = b.getAttribute('data-j'); st.form.kat = ''; drawTx(); break;
       case 'kat': st.form.kat = b.getAttribute('data-k'); readTx(); drawTx(); break;
       case 'tsimpan': saveTx(); break;
-      case 'thapus': if (confirm('Hapus transaksi ini?')) { del('t', st.form.id); sheet(''); st.form = null; toast('Dihapus'); } break;
+      case 'thapus': if (confirm('Hapus transaksi ini?')) { var did = st.form.id; if (K.tx['m_' + did]) del('t', 'm_' + did); del('t', did); sheet(''); st.form = null; toast('Dihapus'); } break;
       case 'wbaru': openWallet(); break;
       case 'wedit': e.stopPropagation(); openWallet(b.getAttribute('data-id')); break;
       case 'wlihat':
         st.fw = b.getAttribute('data-id'); renderAll();
         var tb = document.querySelectorAll('.fin-tab'); for (var i = 0; i < tb.length; i++) if (/Riwayat/.test(tb[i].textContent)) { window.switchFinTab('riwayat', tb[i]); break; }
         break;
-      case 'wcepat': put('w', uid(), { nama: b.getAttribute('data-n'), ikon: b.getAttribute('data-i'), warna: WARNA[Object.keys(K.wallets).length % WARNA.length], pemilik: 'bersama', privat: false, saldoAwal: 0, urut: Date.now() }); toast('Dompet dibuat. Atur saldo awal lewat ⋯'); break;
+      case 'wcepat': put('w', uid(), { nama: b.getAttribute('data-n'), ikon: b.getAttribute('data-i'), warna: WARNA[Object.keys(K.wallets).length % WARNA.length], saldoAwal: 0, urut: Date.now() }, 'b'); toast('Dompet dibuat. Atur saldo awal lewat ⋯'); break;
       case 'wikon': readW(); st.form.ikon = b.getAttribute('data-i'); drawWallet(); break;
       case 'wwarna': readW(); st.form.warna = b.getAttribute('data-c'); drawWallet(); break;
       case 'wsimpan': saveWallet(); break;
@@ -2044,5 +2150,6 @@ renderAgenda();
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'keu-f-dom' && st.form && st.form.type === 'tx' && st.form.jenis === 'transfer') { readTx(); drawTx(); }
+    if (e.target.id === 'keu-w-ruang' && st.form && st.form.type === 'w') { readW(); drawWallet(); }
   });
 })();

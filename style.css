@@ -1478,7 +1478,7 @@ body {
    ================================================ */
 
 /* Sembunyikan semua konten asli selama belum unlock */
-body:not(.app-unlocked) > *:not(.pin-lock-screen) {
+body:not(.app-unlocked) > *:not(.pin-lock-screen):not(#login-screen) {
   display: none !important;
 }
 body:not(.app-unlocked) {
@@ -3665,3 +3665,20 @@ body.keu-lock { overflow: hidden; }
 #keu-sheet .keu-money input, #keu-sheet .keu-money input:focus { outline: none; box-shadow: none; }
 #keu-sheet .keu-money:focus-within, #keu-sheet select:focus, #keu-sheet input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(106,121,93,.18); outline: none; }
 #keu-sheet .keu-money:focus-within input { box-shadow: none; }
+.keu-hint{font-size:12px;color:var(--ink-mute);margin:8px 2px 0}
+
+/* ---------- Login akun ---------- */
+#login-screen { position: fixed; inset: 0; z-index: 10000; background: linear-gradient(160deg, #4b5841, #6A795D); display: grid; place-items: center; padding: 20px max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; }
+#login-screen[hidden] { display: none; }
+#login-box { width: 100%; max-width: 360px; background: #fff; border-radius: 24px; padding: 26px 22px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.3); text-align: center; box-sizing: border-box; }
+#login-box img { border-radius: 16px; }
+#login-box h2 { margin: 8px 0 0; font-size: 24px; color: #1f2430; }
+#login-box p { margin: 2px 0 14px; color: #566074; font-size: 14px; }
+#login-box label { display: block; text-align: left; font-size: 12px; font-weight: 700; color: #566074; margin: 12px 2px 5px; }
+#login-box input { width: 100%; box-sizing: border-box; border: 1px solid #d9d5ca; border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; }
+#login-box input:focus { outline: none; border-color: #6A795D; box-shadow: 0 0 0 3px rgba(106,121,93,.2); }
+#login-err { min-height: 20px; margin-top: 10px; color: #c0392b; font-size: 13px; font-weight: 600; }
+#login-go { width: 100%; border: 0; border-radius: 14px; padding: 14px; background: #6A795D; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
+#login-go:disabled { opacity: .6; }
+#login-box small { display: block; margin-top: 12px; color: #8a93a3; font-size: 12px; }
+body.auth-on #btn-akses { display: none !important; }

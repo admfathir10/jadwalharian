@@ -288,6 +288,7 @@ function startFirebaseListeners() {
   setTimeout(initFinAllocFirebase, 0);
   setTimeout(function(){ if (window.initKeuangan) window.initKeuangan(); }, 0);
   setTimeout(initAgendaFirebase, 0);
+  setTimeout(function(){ if (window.initCatatanFirebase) window.initCatatanFirebase(); }, 0);
 }
 
 function showLoginError(msg) {
@@ -477,6 +478,7 @@ function escHtml(s) {
 
 function renderTodos() {
   updateTodoCount();
+  if (window.renderTodoRemind) window.renderTodoRemind();
   const list  = document.getElementById('todo-list');
   const empty = document.getElementById('todo-empty');
   if (!list) return;
@@ -707,7 +709,7 @@ window.setPerson = function(p) {
   document.querySelectorAll('#person-toggle button').forEach(b => b.classList.toggle('active', b.dataset.p === p));
 };
 
-window.toggleTodo = function() {
+window.toggleTodoPanel = function() {
   const panel = document.getElementById('todo-panel');
   if (!panel) return;
   const open = panel.classList.toggle('collapsed') === false;
@@ -2165,3 +2167,303 @@ renderAgenda();
     if (e.target.id === 'keu-w-ruang' && st.form && st.form.type === 'w') { readW(); drawWallet(); }
   });
 })();
+
+
+/* ========================
+   TO-DO HARI INI di Beranda (ringkasan; menambah tugas di tab Bersama)
+   ======================== */
+window.renderTodoRemind = function () {
+  const box = document.getElementById('todo-remind');
+  if (!box) return;
+  const today = todayStr();
+  const rank = t => { const s = deadlineStatus(t.deadline); return s === 'lewat' ? 0 : s === 'hari-ini' ? 1 : 2; };
+  const open = todos.filter(t => !t.done && (!t.deadline || t.deadline <= today))
+    .sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt);
+  const who = { suami: atob('cmlodGFG').split('').reverse().join(''), istri: atob('YW1sYVM=').split('').reverse().join(''), bersama: 'Bersama' };
+  if (!open.length) {
+    box.innerHTML = `<div class="td-rcard"><button type="button" class="td-rhead" onclick="showView('bersama')"><span class="ag-rico" aria-hidden="true">✅</span><span class="ag-rtxt"><span class="ag-rlabel">TO-DO HARI INI</span><span class="ag-rtitle">${todos.some(t => !t.done) ? 'Tidak ada yang jatuh tempo' : 'Semua beres 🎉'}</span><span class="ag-rmeta">Ketuk untuk menambah di tab Bersama</span></span></button></div>`;
+    return;
+  }
+  const show = open.slice(0, 4);
+  box.innerHTML = `<div class="td-rcard">
+    <button type="button" class="td-rhead" onclick="showView('bersama')" aria-label="Buka To-Do di tab Bersama"><span class="ag-rico" aria-hidden="true">✅</span><span class="ag-rtxt"><span class="ag-rlabel">TO-DO HARI INI</span><span class="ag-rtitle">${open.length} belum selesai</span></span></button>
+    <div class="td-rlist">${show.map(t => `<div class="td-row${t.deadline && t.deadline < today ? ' late' : ''}"><button type="button" class="td-chk" onclick="toggleTodo(${Number(t.id)})" aria-label="Tandai selesai: ${escHtml(t.text)}"></button><span class="td-t">${escHtml(t.text)}</span><span class="td-who">${escHtml(who[t.who] || 'Bersama')}</span></div>`).join('')}</div>
+    ${open.length > show.length ? `<button type="button" class="td-more" onclick="showView('bersama')">+${open.length - show.length} lainnya</button>` : ''}
+  </div>`;
+};
+
+/* ========================
+   CATATAN — bahan baca (bukan pengingat jam / to-do)
+   Data: Firebase 'catatan' (cadangan: localStorage). Isi disimpan sebagai HTML sederhana yang disaring.
+   Pribadi = hanya pemilik yang melihatnya (disembunyikan di tampilan, sama seperti tab Finansial).
+   ======================== */
+const CAT_KEY = 'catatan_keluarga';
+let catatan = [];
+let catRef = null;
+let catCur = null;         // { id, fbKey, pinned, scope, owner, createdAt } catatan yang sedang dibuka
+let catTimer = null;
+let catRO = false;
+
+function catLoadLocal() { try { const r = localStorage.getItem(CAT_KEY); catatan = r ? JSON.parse(r) : []; } catch (e) { catatan = []; } }
+function catSaveLocal() { try { localStorage.setItem(CAT_KEY, JSON.stringify(catatan)); } catch (e) {} }
+
+window.initCatatanFirebase = function () {
+  try {
+    catRef = db.ref('catatan');
+    catRef.on('value', snap => {
+      const raw = snap.val();
+      catatan = raw ? Object.entries(raw).map(([fbKey, v]) => ({ ...v, fbKey })) : [];
+      catRender();
+    }, () => { catRef = null; catLoadLocal(); catRender(); });
+  } catch (e) { catRef = null; }
+};
+
+// Saring HTML: hanya p, b, i, ul, ol, li, br. Tanpa atribut apa pun.
+function catSanitize(html) {
+  const doc = new DOMParser().parseFromString('<body>' + String(html || '') + '</body>', 'text/html');
+  const OK = { P: 'p', DIV: 'p', B: 'b', STRONG: 'b', I: 'i', EM: 'i', UL: 'ul', OL: 'ol', LI: 'li', BR: 'br' };
+  function walk(node) {
+    let out = '';
+    node.childNodes.forEach(n => {
+      if (n.nodeType === 3) { out += n.nodeValue.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); return; }
+      if (n.nodeType !== 1) return;
+      if (/^(SCRIPT|STYLE)$/.test(n.tagName)) return;
+      const t = OK[n.tagName];
+      if (!t) { out += walk(n); return; }
+      if (n.tagName === 'DIV' && n.querySelector('ul,ol,p,div')) { out += walk(n); return; }   // jangan membungkus daftar di dalam <p>
+      out += t === 'br' ? '<br>' : `<${t}>${walk(n)}</${t}>`;
+    });
+    return out;
+  }
+  return walk(doc.body).replace(/<p><\/p>/g, '').trim();
+}
+function catText(html) {
+  const d = document.createElement('div');
+  d.innerHTML = String(html || '').replace(/<\/(p|li)>|<br>/g, ' ');
+  return d.textContent.replace(/\s+/g, ' ').trim();
+}
+function catVisible(n) { return n.scope !== 'pribadi' || n.owner === window.currentRole; }
+function catCanEdit() { return window.currentRole !== 'keluarga'; }
+function catSorted(list) {
+  return [...list].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+function catDate(ts) {
+  return new Date(ts || Date.now()).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+}
+
+window.catRender = function () {
+  const list = document.getElementById('cat-list');
+  const add = document.getElementById('cat-add');
+  if (add) add.hidden = !catCanEdit();
+  if (list) {
+    const q = ((document.getElementById('cat-search') || {}).value || '').trim().toLowerCase();
+    const items = catSorted(catatan.filter(catVisible)).filter(n => !q || (String(n.title || '') + ' ' + catText(n.html)).toLowerCase().includes(q));
+    list.innerHTML = items.length ? items.map(n => {
+      const key = escHtml(String(n.fbKey || n.id));
+      return `<div class="cat-card${n.pinned ? ' pinned' : ''}" role="button" tabindex="0" onclick="catOpen('${key}')" onkeydown="if(event.key==='Enter')catOpen('${key}')">
+        ${n.title ? `<div class="cat-ct">${escHtml(n.title)}</div>` : ''}
+        <div class="cat-cb">${catSanitize(n.html)}</div>
+        <div class="cat-cm">${n.pinned ? '📌 ' : ''}${n.scope === 'pribadi' ? '🔒 Pribadi · ' : ''}${escHtml(catDate(n.updatedAt))}</div>
+      </div>`;
+    }).join('') : `<div class="cat-none">${q ? 'Tidak ada catatan yang cocok.' : (catCanEdit() ? 'Belum ada catatan. Ketuk + untuk menulis.' : 'Belum ada catatan.')}</div>`;
+  }
+  const box = document.getElementById('cat-remind');
+  if (box) {
+    const pins = catSorted(catatan.filter(n => catVisible(n) && n.pinned)).slice(0, 3);
+    box.innerHTML = pins.length ? `<div class="cat-rcard"><div class="ag-rlabel">CATATAN</div>${pins.map(n => {
+      const key = escHtml(String(n.fbKey || n.id));
+      return `<button type="button" class="cat-rline" onclick="catOpenFrom('${key}')"><b>${escHtml(n.title || catText(n.html).slice(0, 40) || 'Tanpa judul')}</b>${n.title ? `<span>${escHtml(catText(n.html).slice(0, 70))}</span>` : ''}</button>`;
+    }).join('')}</div>` : '';
+  }
+};
+
+window.catSeg = function (w) {
+  const c = w === 'cat';
+  const panel = document.getElementById('cat-panel'); if (panel) panel.hidden = !c;
+  document.getElementById('cat-seg-cat')?.classList.toggle('active', c);
+  document.getElementById('cat-seg-tips')?.classList.toggle('active', !c);
+  if (c) {
+    ['sampah', 'cuci', 'mesin', 'bersih'].forEach(k => { const e = document.getElementById('tp-' + k); if (e) e.hidden = true; });
+    const hub = document.getElementById('tp-hub'); if (hub) hub.hidden = true;
+  } else { window.openTip(''); }
+};
+
+window.catOpenFrom = function (key) { showView('tips'); catSeg('cat'); catOpen(key); };
+
+function catFind(key) { return catatan.find(n => String(n.fbKey || n.id) === String(key)); }
+
+window.catOpen = function (key) {
+  const n = key ? catFind(key) : null;
+  if (key && !n) return;
+  catRO = !catCanEdit();
+  catCur = n ? { id: n.id, fbKey: n.fbKey || null, pinned: !!n.pinned, scope: n.scope || 'bersama', owner: n.owner || window.currentRole, createdAt: n.createdAt || Date.now() }
+             : { id: null, fbKey: null, pinned: false, scope: 'bersama', owner: window.currentRole || 'suami', createdAt: Date.now() };
+  document.getElementById('cat-title').value = n ? (n.title || '') : '';
+  document.getElementById('cat-body').innerHTML = n ? catSanitize(n.html) : '';
+  document.getElementById('cat-title').readOnly = catRO;
+  document.getElementById('cat-body').contentEditable = catRO ? 'false' : 'true';
+  document.getElementById('cat-sheet').classList.toggle('ro', catRO);
+  catSyncUi();
+  document.getElementById('cat-sheet').hidden = false;
+  document.body.classList.add('cat-lock');
+  if (!n && !catRO) setTimeout(() => document.getElementById('cat-title').focus(), 50);
+};
+
+function catSyncUi() {
+  const pin = document.getElementById('cat-pin');
+  pin.setAttribute('aria-pressed', String(catCur.pinned));
+  pin.classList.toggle('on', catCur.pinned);
+  document.getElementById('cat-scope').textContent = catCur.scope === 'pribadi' ? '🔒 Pribadi' : '👥 Bersama';
+  document.getElementById('cat-del').hidden = !catCur.id && !catCur.fbKey;
+}
+
+window.catDirty = function () {
+  if (catRO) return;
+  clearTimeout(catTimer);
+  catTimer = setTimeout(catSave, 700);
+};
+
+function catSave() {
+  clearTimeout(catTimer);
+  if (!catCur || catRO) return;
+  const title = document.getElementById('cat-title').value.trim();
+  const html = catSanitize(document.getElementById('cat-body').innerHTML);
+  if (!title && !catText(html)) return;            // kosong: tidak disimpan
+  const item = { id: catCur.id || Date.now(), title, html, pinned: catCur.pinned, scope: catCur.scope, owner: catCur.owner, createdAt: catCur.createdAt, updatedAt: Date.now() };
+  catCur.id = item.id;
+  if (catRef) {
+    if (catCur.fbKey) catRef.child(catCur.fbKey).update(item);
+    else { const r = catRef.push(item); catCur.fbKey = r.key; }
+  } else {
+    const i = catatan.findIndex(n => n.id === item.id);
+    if (i >= 0) catatan[i] = item; else catatan.push(item);
+    catSaveLocal(); catRender();
+  }
+  catSyncUi();
+}
+
+window.catClose = function () {
+  catSave();
+  document.getElementById('cat-sheet').hidden = true;
+  document.body.classList.remove('cat-lock');
+  catCur = null;
+  catRender();
+};
+
+window.catTogglePin = function () { if (catRO) return; catCur.pinned = !catCur.pinned; catSyncUi(); catSave(); };
+window.catToggleScope = function () { if (catRO) return; catCur.scope = catCur.scope === 'pribadi' ? 'bersama' : 'pribadi'; catSyncUi(); catSave(); };
+
+window.catDelete = function () {
+  if (catRO || !catCur) return;
+  if (!confirm('Hapus catatan ini?')) return;
+  clearTimeout(catTimer);
+  if (catRef && catCur.fbKey) catRef.child(catCur.fbKey).remove();
+  else { catatan = catatan.filter(n => n.id !== catCur.id); catSaveLocal(); }
+  document.getElementById('cat-sheet').hidden = true;
+  document.body.classList.remove('cat-lock');
+  catCur = null;
+  catRender();
+};
+
+window.catFmt = function (c) {
+  if (catRO) return;
+  const body = document.getElementById('cat-body');
+  if (document.activeElement !== body) body.focus();
+  const ex = (a, v) => document.execCommand(a, false, v || null);
+  if (c === 'bold') ex('bold');
+  else {
+    const pos = catCaretGet(body);
+    if (c === 'ul') ex('insertUnorderedList');
+    else if (c === 'ol') ex('insertOrderedList');
+    else if (c === 'p') {
+      if (document.queryCommandState('insertUnorderedList')) ex('insertUnorderedList');
+      if (document.queryCommandState('insertOrderedList')) ex('insertOrderedList');
+      ex('formatBlock', 'p');
+    }
+    catCaretSet(body, pos);   // menjaga kursor tetap di tempatnya setelah daftar/paragraf diubah
+  }
+  catToolState(); catDirty();
+};
+
+// Posisi kursor sebagai jumlah karakter dari awal catatan (tahan terhadap perubahan struktur HTML)
+function catCaretGet(root) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !root.contains(sel.anchorNode)) return null;
+  const r = document.createRange();
+  r.selectNodeContents(root);
+  r.setEnd(sel.anchorNode, sel.anchorOffset);
+  return r.toString().length;
+}
+function catCaretSet(root, n) {
+  if (n == null) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let left = n, node, last = null;
+  while ((node = w.nextNode())) {
+    last = node;
+    if (left <= node.nodeValue.length) { const r = document.createRange(); r.setStart(node, left); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); return; }
+    left -= node.nodeValue.length;
+  }
+  if (last) { const r = document.createRange(); r.setStart(last, last.nodeValue.length); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+}
+
+function catToolState() {
+  const on = { bold: document.queryCommandState('bold'), ul: document.queryCommandState('insertUnorderedList'), ol: document.queryCommandState('insertOrderedList') };
+  document.querySelectorAll('#cat-sheet .cat-tools button').forEach(b => {
+    const c = b.getAttribute('data-cmd');
+    b.classList.toggle('on', !!on[c]);
+  });
+}
+
+document.addEventListener('selectionchange', function () {
+  const sh = document.getElementById('cat-sheet');
+  if (sh && !sh.hidden) catToolState();
+});
+document.addEventListener('paste', function (e) {
+  if (!e.target || e.target.id !== 'cat-body') return;
+  e.preventDefault();
+  const t = (e.clipboardData || window.clipboardData).getData('text/plain');
+  document.execCommand('insertText', false, t);
+});
+document.addEventListener('keydown', function (e) {
+  const sh = document.getElementById('cat-sheet');
+  if (e.key === 'Escape' && sh && !sh.hidden) catClose();
+});
+
+/* Jadwal Kebersihan: tombol kecil "jadikan to-do" di tiap kegiatan */
+(function () {
+  function init() {
+    const root = document.getElementById('tp-bersih');
+    if (!root) return;
+    root.querySelectorAll('.tp-jb').forEach(function (jb) {
+      const head = (jb.querySelector('.tp-jbhead b') || {}).textContent || '';
+      const daily = /harian/i.test(head);
+      jb.querySelectorAll('.tp-chip').forEach(function (chip) {
+        const label = (chip.querySelector('span') || {}).textContent;
+        if (!label || chip.querySelector('.tp-todo-btn')) return;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'tp-todo-btn';
+        b.setAttribute('aria-label', 'Jadikan to-do: ' + label);
+        b.textContent = '＋ To-Do';
+        b.addEventListener('click', function (ev) { ev.stopPropagation(); window.jadikanTodo(label, daily, b); });
+        chip.appendChild(b);
+      });
+    });
+  }
+  window.jadikanTodo = function (text, daily, btn) {
+    const dl = daily ? todayStr() : null;
+    const exist = todos.some(t => !t.done && t.text === text && (t.deadline || null) === dl);
+    if (!exist) {
+      const item = { id: Date.now(), text, who: 'bersama', done: false, deadline: dl, createdAt: Date.now(), doneAt: null };
+      if (isFirebaseReady && todosRef) todosRef.push(item);
+      else { todos.push(item); saveToLocal(); renderTodos(); }
+    }
+    if (btn) { btn.textContent = exist ? 'Sudah ada' : '✓ Masuk'; btn.disabled = true; setTimeout(function () { btn.textContent = '＋ To-Do'; btn.disabled = false; }, 1800); }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/* Catatan: tampilan awal tab = Catatan */
+catLoadLocal();
+catSeg('cat');
+catRender();
+window.renderTodoRemind();

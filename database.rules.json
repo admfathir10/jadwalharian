@@ -18,6 +18,7 @@
     },
 
     "agenda":     { ".read": true, ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
+    "catatan":    { ".read": true, ".write": "auth != null && (auth.token.email == 'SUAMI' || auth.token.email == 'ISTRI')" },
     "push_subs":  { ".read": true, ".write": true },
     "push_sent":  { ".read": true, ".write": true }
   }

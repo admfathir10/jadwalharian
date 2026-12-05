@@ -1404,7 +1404,7 @@ window.resetFinChk = function(prefix) {
 
 /* ===== Tips & Trik ===== */
 window.openTip = function(id) {
-  ['sampah','cuci','mesin','bersih'].forEach(function(k){ var e=document.getElementById('tp-'+k); if(e) e.hidden = (k !== id); });
+  ['sampah','cuci','mesin','bersih','hemat'].forEach(function(k){ var e=document.getElementById('tp-'+k); if(e) e.hidden = (k !== id); });
   var hub = document.getElementById('tp-hub'); if (hub) hub.hidden = !!id;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
@@ -1422,7 +1422,8 @@ window.openTip = function(id) {
     'Rendaman dan baju di pengering jangan dibiarkan semalaman.',
     'Baju yang kena najis dibersihkan dulu, jangan langsung dicampur di mesin cuci.',
     'Sampah diangkut ke TPS Senin, Rabu, Jumat pukul 06.00.',
-    'Bulanan: bersihkan sarang laba-laba dan kamar mandi.'
+    'Bulanan: bersihkan sarang laba-laba dan kamar mandi.',
+    'Isi tandon air dan mandi cukup 5 menit. Lebih dari itu hanya menghabiskan listrik.'
   ];
   document.addEventListener('DOMContentLoaded', function(){
     var el = document.getElementById('tp-today-text');
@@ -2283,7 +2284,7 @@ window.catSeg = function (w) {
   document.getElementById('cat-seg-cat')?.classList.toggle('active', c);
   document.getElementById('cat-seg-tips')?.classList.toggle('active', !c);
   if (c) {
-    ['sampah', 'cuci', 'mesin', 'bersih'].forEach(k => { const e = document.getElementById('tp-' + k); if (e) e.hidden = true; });
+    ['sampah', 'cuci', 'mesin', 'bersih', 'hemat'].forEach(k => { const e = document.getElementById('tp-' + k); if (e) e.hidden = true; });
     const hub = document.getElementById('tp-hub'); if (hub) hub.hidden = true;
   } else { window.openTip(''); }
 };

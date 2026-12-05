@@ -1259,15 +1259,214 @@ const MINDSET_LIST = [
     icon: "📵",
     tema: "Digital Detox"
   },
+  {
+    lama: "Keluarga cukup menunggu waktu luang.",
+    baru: "Rumah yang hangat dibangun dari hal kecil: sapaan pagi, makan bersama, dan telinga yang mau mendengar.",
+    icon: "❤️",
+    tema: "Keluarga"
+  },
+  {
+    lama: "Yang penting anak tercukupi kebutuhannya.",
+    baru: "Pelukan sebelum tidur sering lebih diingat anak daripada hadiah apa pun.",
+    icon: "👦",
+    tema: "Hadir"
+  },
+  {
+    lama: "Uang habis karena memang kurang.",
+    baru: "Catat dulu ke mana uang pergi. Mengatur sering lebih menenangkan daripada sekadar menambah penghasilan.",
+    icon: "💰",
+    tema: "Finansial"
+  },
+  {
+    lama: "Belajar harus punya waktu panjang.",
+    baru: "Belajar tidak harus lama. Satu halaman hari ini, tiga puluh halaman bulan depan.",
+    icon: "🇬🇧",
+    tema: "Belajar"
+  },
+  {
+    lama: "Ibadah urusan masing-masing.",
+    baru: "Ibadah yang dijaga bersama membuat rumah lebih tenang. Ajak dengan teladan, bukan hanya perintah.",
+    icon: "🕌",
+    tema: "Ibadah"
+  },
+  {
+    lama: "Rumah tangga yang baik itu tanpa perselisihan.",
+    baru: "Pernikahan bertahan bukan karena tidak pernah berselisih, tetapi karena mau kembali berbaikan.",
+    icon: "💑",
+    tema: "Pernikahan"
+  },
+  {
+    lama: "Sehat itu urusan nanti kalau sudah sakit.",
+    baru: "Jalan kaki sore bersama pasangan menyehatkan badan sekaligus hubungan.",
+    icon: "💪",
+    tema: "Kesehatan"
+  },
+  {
+    lama: "Pekerjaan selesai dulu, orang rumah bisa menunggu.",
+    baru: "Pekerjaan boleh menumpuk, tetapi jangan biarkan orang tersayang selalu menunggu giliran.",
+    icon: "🛍️",
+    tema: "Prioritas"
+  },
+  {
+    lama: "Syukur nanti kalau semua sudah sesuai harapan.",
+    baru: "Sebelum tidur, sebut tiga hal baik hari ini. Hati yang bersyukur lebih mudah beristirahat.",
+    icon: "🌿",
+    tema: "Syukur"
+  },
+  {
+    lama: "Doa bisa kapan saja, tidak perlu malam-malam.",
+    baru: "Sepertiga malam adalah waktu paling sepi untuk menitipkan keluarga kepada-Nya.",
+    icon: "🌙",
+    tema: "Tahajud"
+  },
+  {
+    lama: "Wajar marah kalau sedang capek.",
+    baru: "Sabar bukan diam menahan marah, tetapi memilih kata terbaik saat sedang lelah.",
+    icon: "🏠",
+    tema: "Sabar"
+  },
+  {
+    lama: "Tilawah menunggu hati sedang tenang.",
+    baru: "Satu halaman Al-Qur'an yang dibaca bersama keluarga menjadi cahaya kecil di rumah.",
+    icon: "📖",
+    tema: "Al-Qur'an"
+  },
+  {
+    lama: "Musibah tidak akan datang ke kita.",
+    baru: "Dana darurat membuat badai kecil tidak berubah menjadi pertengkaran besar.",
+    icon: "🛡️",
+    tema: "Dana Darurat"
+  },
+  {
+    lama: "Anak cukup dinasihati dengan kata-kata.",
+    baru: "Anak lebih cepat meniru daripada menurut. Contohkan dulu, baru nasihati.",
+    icon: "🌱",
+    tema: "Mendidik"
+  },
+  {
+    lama: "Tunggu siap dulu baru mulai.",
+    baru: "Mulai tanpa merasa siap. Percaya diri tumbuh setelah langkah pertama, bukan sebelumnya.",
+    icon: "⭐",
+    tema: "Percaya Diri"
+  },
+  {
+    lama: "Lebih cepat kalau dikerjakan sendiri.",
+    baru: "Meminta bantuan bukan tanda lemah. Pekerjaan rumah yang dikerjakan bersama terasa lebih ringan.",
+    icon: "🎯",
+    tema: "Delegasi"
+  },
+  {
+    lama: "Sedekah menunggu rezeki berlebih.",
+    baru: "Sedekah kecil yang rutin lebih menenangkan daripada niat besar yang terus ditunda.",
+    icon: "🤲",
+    tema: "Sedekah"
+  },
+  {
+    lama: "Liburan harus jauh dan mahal.",
+    baru: "Liburan terbaik bukan yang paling jauh, tetapi yang membuat semua pulang dengan tertawa.",
+    icon: "🌳",
+    tema: "Family Trip"
+  },
+  {
+    lama: "Evaluasi hanya soal mencari kesalahan.",
+    baru: "Tiap malam tanya diri sendiri: apa yang sudah baik hari ini, dan apa yang bisa lebih lembut besok?",
+    icon: "🔍",
+    tema: "Evaluasi"
+  },
+  {
+    lama: "Makan malam sambil menggulir layar tidak masalah.",
+    baru: "Satu jam makan malam tanpa layar mengembalikan percakapan yang hilang.",
+    icon: "📵",
+    tema: "Digital Detox"
+  },
+];
+
+// Setiap 3 hari: nasihat evaluasi diri yang halus (dibaca bersama, tidak menyebut siapa pun).
+const EVALUASI_LIST = [
+  {
+    lama: "Merasa benar pasti membuat rumah tenang.",
+    baru: "Merasa benar belum tentu membuat rumah tenang. Yang paling dewasa sering kali yang lebih dulu melunak.",
+    icon: "🕊️",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Harus menang supaya tidak diremehkan.",
+    baru: "Menang debat bisa membuat kalah di rumah. Pilih hubungan, bukan kemenangan.",
+    icon: "🤝",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Balas saja langsung, biar dia tahu rasanya.",
+    baru: "Sebelum membalas, tarik napas tiga kali. Nada suara sering lebih terdengar daripada isi kalimat.",
+    icon: "💬",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Yang minta maaf duluan berarti kalah.",
+    baru: "Minta maaf lebih dulu bukan tanda kalah. Itu tanda kita lebih menghargai hubungan daripada gengsi.",
+    icon: "🕊️",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Semua hal harus dikomentari.",
+    baru: "Tidak setiap hal perlu dikomentari. Sebagian cukup didengarkan dengan tenang.",
+    icon: "🌙",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Sudah jelas maksudnya, tidak perlu ditanya.",
+    baru: "Tanya dulu, simpulkan kemudian. Banyak pertengkaran lahir dari prasangka yang belum dicek.",
+    icon: "💬",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Hal kecil tidak perlu diapresiasi.",
+    baru: "Ucapkan terima kasih untuk hal kecil. Hati yang merasa dihargai lebih mudah diajak bicara.",
+    icon: "🤝",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Kesalahan lama perlu terus diingatkan.",
+    baru: "Mengungkit kesalahan lama hanya membuka luka yang sudah mengering. Selesaikan masalah hari ini saja.",
+    icon: "🕊️",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Saya harus didengar dulu.",
+    baru: "Ego ingin didengar lebih dulu, hati ingin saling memahami. Malam ini, dengarkan dulu sebelum berbicara.",
+    icon: "🌙",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Kalau caranya salah, niatnya tidak dihitung.",
+    baru: "Niat baik kadang tersampaikan dengan cara yang kurang pas. Hargai niatnya, bantu perbaiki caranya dengan lembut.",
+    icon: "🤝",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Mengalah berarti merendahkan diri.",
+    baru: "Rendah hati bukan selalu mengalah, melainkan berani bertanya: apa bagianku dalam masalah ini?",
+    icon: "🕊️",
+    tema: "Evaluasi Diri"
+  },
+  {
+    lama: "Yang salah itu pihak lain.",
+    baru: "Siapa pun yang lebih tenang hari ini, dialah yang menenangkan rumah.",
+    icon: "💬",
+    tema: "Evaluasi Diri"
+  },
 ];
 
 function renderMindset() {
   const el = document.getElementById('mindset-card');
   if (!el) return;
   // Satu quote per hari: berganti otomatis tiap tengah malam, sama untuk semua perangkat.
+  // Hari ke-3, ke-6, dst (hari kelipatan 3) menampilkan quote evaluasi diri; hari lain memutar 40 quote biasa.
   const d = new Date();
   const dayIndex = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
-  const q = MINDSET_LIST[dayIndex % MINDSET_LIST.length];
+  const q = dayIndex % 3 === 0
+    ? EVALUASI_LIST[(dayIndex / 3) % EVALUASI_LIST.length]
+    : MINDSET_LIST[(dayIndex - Math.floor(dayIndex / 3) - 1) % MINDSET_LIST.length];
   el.innerHTML = `
     <section class="quote-card" aria-label="Quote hari ini">
       <div class="quote-top"><span class="quote-ico">${q.icon}</span><span class="quote-label">Quote Hari Ini</span><span class="quote-tema">${q.tema}</span></div>

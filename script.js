@@ -2667,3 +2667,23 @@ catLoadLocal();
 catSeg('cat');
 catRender();
 window.renderTodoRemind();
+
+
+/* ========================
+   Header hidup: langit sesuai jam (pagi 05-10, siang 10-15, sore 15-18, malam 18-05)
+   Pratinjau: tambahkan ?langit=pagi|siang|sore|malam di alamat aplikasi.
+   ======================== */
+(function () {
+  function slot(h) { return h >= 5 && h < 10 ? 'pagi' : h >= 10 && h < 15 ? 'siang' : h >= 15 && h < 18 ? 'sore' : 'malam'; }
+  function setSky() {
+    const hd = document.querySelector('.site-header');
+    if (!hd) return;
+    let k = null;
+    try { k = new URLSearchParams(location.search).get('langit'); } catch (e) {}
+    if (!['pagi', 'siang', 'sore', 'malam'].includes(k)) k = slot(new Date().getHours());
+    if (hd.dataset.sky !== k) hd.dataset.sky = k;
+  }
+  setSky();
+  setInterval(setSky, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setSky(); });
+})();

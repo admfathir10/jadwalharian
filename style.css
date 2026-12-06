@@ -3763,3 +3763,53 @@ body.cat-lock { overflow: hidden; }
 /* Jadwal Kebersihan: tombol kecil jadikan to-do */
 .tp-todo-btn { margin-top: 2px; font: inherit; font-size: 10px; font-weight: 800; white-space: nowrap; color: var(--accent-ink); background: rgba(255,255,255,.85); border: 1px solid rgba(0,0,0,.12); border-radius: 999px; padding: 4px 8px; min-height: 26px; cursor: pointer; }
 .tp-todo-btn:disabled { opacity: .85; }
+
+
+/* =====================================================
+   Header hidup: langit berganti sesuai jam (pagi, siang, sore, malam)
+   Gradasi bergerak pelan; mati otomatis jika perangkat meminta animasi dikurangi.
+   ===================================================== */
+.site-header { isolation: isolate; }
+.site-header > :not(.hdr-sky):not(.header-clock) { position: relative; z-index: 1; }
+.site-header[data-sky] h1, .site-header[data-sky] p { text-shadow: 0 1px 3px rgba(0,0,0,.28); }
+.site-header[data-sky] p { color: rgba(255,255,255,.9); }
+.hdr-sky { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
+.hdr-sky i { position: absolute; display: block; }
+.site-header:not([data-sky]) .hdr-sky { display: none; }
+
+.sky-o1, .sky-o2, .sky-o3 { border-radius: 50%; will-change: transform; }
+.sky-o1 { width: 280px; height: 280px; left: -80px; top: -110px; background: radial-gradient(circle, var(--sk1) 0%, transparent 68%); animation: skyDrift1 17s ease-in-out infinite alternate; }
+.sky-o2 { width: 320px; height: 320px; right: -120px; top: -60px; background: radial-gradient(circle, var(--sk2) 0%, transparent 68%); animation: skyDrift2 23s ease-in-out infinite alternate; }
+.sky-o3 { width: 260px; height: 260px; left: 22%; bottom: -150px; background: radial-gradient(circle, var(--sk3) 0%, transparent 68%); animation: skyDrift3 19s ease-in-out infinite alternate; }
+@keyframes skyDrift1 { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(90px, 40px, 0) scale(1.25); } }
+@keyframes skyDrift2 { from { transform: translate3d(0, 0, 0) scale(1.1); } to { transform: translate3d(-110px, 50px, 0) scale(.9); } }
+@keyframes skyDrift3 { from { transform: translate3d(-40px, 0, 0) scale(1); } to { transform: translate3d(120px, -30px, 0) scale(1.3); } }
+
+.sky-body { width: 52px; height: 52px; right: 26px; top: 14px; border-radius: 50%; background: radial-gradient(circle at 38% 36%, var(--bd1), var(--bd2) 72%); box-shadow: 0 0 34px 14px var(--bdglow); animation: skyBob 10s ease-in-out infinite alternate; will-change: transform; }
+@keyframes skyBob { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-8px, 8px, 0); } }
+
+.sky-cloud { width: 92px; height: 26px; border-radius: 26px; background: rgba(255,255,255,.2); left: 0; will-change: transform; }
+.sky-cloud::before { content: ''; position: absolute; left: 16px; top: -13px; width: 44px; height: 32px; border-radius: 50%; background: inherit; }
+.sky-cloud.c1 { top: 30px; animation: skyCloud 70s linear infinite; animation-delay: -28s; }
+.sky-cloud.c2 { top: 84px; transform: scale(.75); animation: skyCloud 95s linear infinite; animation-delay: -61s; opacity: .8; }
+@keyframes skyCloud { from { transform: translate3d(-130px, 0, 0); } to { transform: translate3d(520px, 0, 0); } }
+
+.sky-stars { left: 0; top: 0; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: 0; box-shadow: 38px 22px 0 0 #fff, 118px 58px 0 0 rgba(255,255,255,.7), 205px 16px 0 0 #fff, 296px 72px 0 0 rgba(255,255,255,.6), 338px 30px 0 0 #fff, 70px 112px 0 0 rgba(255,255,255,.6), 250px 120px 0 0 #fff, 170px 100px 0 0 rgba(255,255,255,.5); }
+@keyframes skyTwinkle { from { opacity: .35; } to { opacity: 1; } }
+
+/* PAGI */
+.site-header[data-sky="pagi"] { background: linear-gradient(145deg, #56683f 0%, #8a7d3c 100%); --sk1: rgba(255,214,130,.55); --sk2: rgba(255,176,128,.45); --sk3: rgba(190,215,140,.40); --bd1: #fff3c4; --bd2: #ffd36e; --bdglow: rgba(255,211,110,.55); }
+.site-header[data-sky="pagi"] .sky-body { top: 50px; right: 34px; }
+/* SIANG */
+.site-header[data-sky="siang"] .sky-body { top: -8px; }
+.site-header[data-sky="siang"] { background: linear-gradient(145deg, #2f5b5a 0%, #4c8079 100%); --sk1: rgba(170,225,230,.50); --sk2: rgba(255,244,190,.30); --sk3: rgba(140,200,170,.40); --bd1: #fffbe0; --bd2: #ffe27a; --bdglow: rgba(255,240,150,.55); }
+.site-header[data-sky="siang"] .sky-cloud { background: rgba(255,255,255,.26); }
+/* SORE */
+.site-header[data-sky="sore"] { background: linear-gradient(145deg, #4a3f5e 0%, #a35a3d 100%); --sk1: rgba(255,150,90,.55); --sk2: rgba(232,122,160,.45); --sk3: rgba(255,200,120,.35); --bd1: #ffd9a0; --bd2: #ff8f4a; --bdglow: rgba(255,140,80,.55); }
+.site-header[data-sky="sore"] .sky-body { top: 62px; right: 30px; width: 60px; height: 60px; }
+.site-header[data-sky="sore"] .sky-cloud { background: rgba(255,214,190,.2); }
+/* MALAM */
+.site-header[data-sky="malam"] { background: linear-gradient(145deg, #18243a 0%, #33425e 100%); --sk1: rgba(110,130,200,.35); --sk2: rgba(106,121,93,.45); --sk3: rgba(150,110,200,.28); --bd1: #f7f5e6; --bd2: #d8d6c0; --bdglow: rgba(220,225,255,.32); }
+.site-header[data-sky="malam"] .sky-body { width: 40px; height: 40px; }
+.site-header[data-sky="malam"] .sky-stars { opacity: 1; animation: skyTwinkle 3.6s ease-in-out infinite alternate; }
+.site-header[data-sky="malam"] .sky-cloud { display: none; }

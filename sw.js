@@ -1,5 +1,5 @@
 /* Rumara — service worker sederhana: jaringan dulu, cadangan dari cache (supaya update selalu terbaru) */
-const CACHE = 'rumara-v6';
+const CACHE = 'rumara-v7';
 const SHELL = ['./', 'index.html', 'style.css', 'script.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

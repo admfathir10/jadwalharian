@@ -2687,3 +2687,92 @@ window.renderTodoRemind();
   setInterval(setSky, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setSky(); });
 })();
+
+
+/* ========================
+   Cuaca di header: suhu + proyeksi hujan (Open-Meteo, tanpa kunci; lokasi tetap Kediri)
+   Hujan sekarang = animasi hujan sesuai deras-ringan; hujan dalam 3 jam (peluang >= 60%) = gerimis halus + jam perkiraan.
+   Pratinjau: ?cuaca=hujan | lebat | gerimis | akan | cerah di alamat aplikasi.
+   ======================== */
+(function () {
+  const LAT = -7.848, LON = 112.0178, KEY = 'rumara_cuaca', TTL = 15 * 60 * 1000;
+  const RAIN = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
+  const HEAVY = [65, 67, 82, 95, 96, 99], MID = [55, 63, 66, 81];
+
+  function descOf(code, isDay) {
+    if (code === 0 || code === 1) return { i: isDay ? '☀️' : '🌙', d: 'Cerah' };
+    if (code === 2) return { i: isDay ? '⛅' : '☁️', d: 'Berawan' };
+    if (code === 3) return { i: '☁️', d: 'Mendung' };
+    if (code === 45 || code === 48) return { i: '🌫️', d: 'Kabut' };
+    return { i: '☁️', d: 'Berawan' };
+  }
+  function jam(iso) { return iso.slice(11, 13) + '.00'; }
+
+  function analyse(w) {
+    const out = { temp: Math.round(w.temp), isDay: w.isDay, state: '', intensity: 'ringan', icon: '', text: '' };
+    const raining = w.precip >= 0.1 || RAIN.includes(w.code);
+    if (raining) {
+      out.state = 'hujan';
+      out.intensity = (w.precip >= 4 || HEAVY.includes(w.code)) ? 'lebat' : (w.precip >= 1 || MID.includes(w.code)) ? 'sedang' : 'ringan';
+      out.icon = '🌧️'; out.text = 'Hujan';
+      return out;
+    }
+    const next = (w.hours || []).slice(0, 3).find(h => h.prob >= 60);
+    if (next) { out.state = 'soon'; out.icon = '🌦️'; out.text = 'Hujan ' + jam(next.time); return out; }
+    const d = descOf(w.code, w.isDay); out.icon = d.i; out.text = d.d;
+    return out;
+  }
+
+  function apply(a) {
+    const hd = document.querySelector('.site-header');
+    const chip = document.getElementById('hdr-wx');
+    if (!hd || !chip || !a) return;
+    if (a.state) hd.dataset.wx = a.state; else delete hd.dataset.wx;
+    if (a.state === 'hujan') hd.dataset.rain = a.intensity; else delete hd.dataset.rain;
+    chip.querySelector('.wx-ico').textContent = a.icon;
+    chip.querySelector('.wx-t').textContent = a.temp + '°';
+    chip.querySelector('.wx-d').textContent = a.text;
+    chip.setAttribute('aria-label', 'Cuaca Kediri: ' + a.temp + ' derajat, ' + a.text);
+    chip.hidden = false;
+  }
+
+  function preview(k) {
+    const base = { temp: 27, isDay: true, code: 3, precip: 0, hours: [] };
+    if (k === 'hujan') return { ...base, code: 63, precip: 2 };
+    if (k === 'lebat') return { ...base, code: 65, precip: 7 };
+    if (k === 'gerimis') return { ...base, code: 51, precip: 0.2 };
+    if (k === 'akan') return { ...base, hours: [{ time: new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 13) + ':00', prob: 75 }] };
+    if (k === 'cerah') return { ...base, code: 0 };
+    return null;
+  }
+
+  async function load() {
+    try {
+      const q = new URLSearchParams(location.search).get('cuaca');
+      const pv = q && preview(q);
+      if (pv) { apply(analyse(pv)); return; }
+    } catch (e) {}
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (cached && Date.now() - cached.at < TTL) { apply(analyse(cached.w)); return; }
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
+        '&current=temperature_2m,precipitation,weather_code,is_day&hourly=precipitation_probability&forecast_days=2&timezone=Asia%2FJakarta';
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('cuaca ' + r.status);
+      const j = await r.json();
+      const nowHour = String(j.current.time).slice(0, 13);
+      let i = j.hourly.time.findIndex(t => t.slice(0, 13) === nowHour);
+      if (i < 0) i = 0;
+      const hours = j.hourly.time.slice(i + 1, i + 4).map((t, n) => ({ time: t, prob: j.hourly.precipitation_probability[i + 1 + n] || 0 }));
+      const w = { temp: j.current.temperature_2m, precip: j.current.precipitation || 0, code: j.current.weather_code, isDay: !!j.current.is_day, hours };
+      try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), w })); } catch (e) {}
+      apply(analyse(w));
+    } catch (e) {
+      if (cached && Date.now() - cached.at < 3 * 3600e3) apply(analyse(cached.w));   // offline: pakai data terakhir (maks 3 jam)
+    }
+  }
+  load();
+  setInterval(load, TTL);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+})();

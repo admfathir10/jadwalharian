@@ -2690,12 +2690,13 @@ window.renderTodoRemind();
 
 
 /* ========================
-   Cuaca di header: suhu + proyeksi hujan (Open-Meteo, tanpa kunci; lokasi tetap Kediri)
+   Cuaca di header: suhu + proyeksi hujan (utama: BMKG per kelurahan; cadangan: Open-Meteo; lokasi tetap Kediri)
    Hujan sekarang = animasi hujan sesuai deras-ringan; hujan dalam 3 jam (peluang >= 60%) = gerimis halus + jam perkiraan.
    Pratinjau: ?cuaca=hujan | lebat | gerimis | akan | cerah di alamat aplikasi.
    ======================== */
 (function () {
-  const LAT = -7.848, LON = 112.0178, KEY = 'rumara_cuaca', TTL = 15 * 60 * 1000;
+  const LAT = -7.848, LON = 112.0178, KEY = 'rumara_cuaca2', TTL = 15 * 60 * 1000;
+  const ADM4 = '35.71.01.1001';   // kode kelurahan BMKG (Bandar Lor, Kota Kediri); ganti bila perlu
   const RAIN = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
   const HEAVY = [65, 67, 82, 95, 96, 99], MID = [55, 63, 66, 81];
 
@@ -2746,6 +2747,47 @@ window.renderTodoRemind();
     return null;
   }
 
+  // BMKG: kode cuaca -> kode internal (skala WMO yang dipakai analyse)
+  const BMKG_MAP = { 0: 0, 1: 2, 2: 2, 3: 3, 4: 3, 5: 45, 10: 45, 45: 45, 60: 51, 61: 63, 63: 65, 80: 80, 95: 95, 97: 95 };
+  function bmkgLocal(s) { return String(s).replace(' ', 'T'); }   // "2026-12-06 20:00:00" (WIB)
+  async function fetchBmkg() {
+    const r = await fetch('https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=' + ADM4, { cache: 'no-store' });
+    if (!r.ok) throw new Error('bmkg ' + r.status);
+    const j = await r.json();
+    const slots = [].concat.apply([], (j.data && j.data[0] && j.data[0].cuaca) || [])
+      .filter(e => e && e.local_datetime && typeof e.t === 'number')
+      .sort((a, b) => a.local_datetime < b.local_datetime ? -1 : 1);
+    if (!slots.length) throw new Error('bmkg kosong');
+    // waktu sekarang di WIB, format sama dengan local_datetime
+    const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+    let i = -1;
+    slots.forEach((e, n) => { if (e.local_datetime <= now) i = n; });
+    if (i < 0) i = 0;
+    const cur = slots[i];
+    if (Date.now() - Date.parse(bmkgLocal(cur.local_datetime) + '+07:00') > 8 * 3600e3) throw new Error('bmkg basi');
+    const code = cur.weather in BMKG_MAP ? BMKG_MAP[cur.weather] : 2;
+    const hh = parseInt(cur.local_datetime.slice(11, 13), 10);
+    const hours = slots.slice(i + 1, i + 3).filter(e => (BMKG_MAP[e.weather] || 0) >= 51 && e.weather >= 60)
+      .map(e => ({ time: bmkgLocal(e.local_datetime), prob: 100 }));
+    return { src: 'bmkg', temp: cur.t, precip: 0, code, isDay: hh >= 6 && hh < 18, hours };
+  }
+  async function fetchOpenMeteo() {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
+      '&current=temperature_2m,precipitation,weather_code,is_day&hourly=precipitation_probability&forecast_days=2&timezone=Asia%2FJakarta';
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('cuaca ' + r.status);
+    const j = await r.json();
+    const nowHour = String(j.current.time).slice(0, 13);
+    let i = j.hourly.time.findIndex(t => t.slice(0, 13) === nowHour);
+    if (i < 0) i = 0;
+    const hours = j.hourly.time.slice(i + 1, i + 4).map((t, n) => ({ time: t, prob: j.hourly.precipitation_probability[i + 1 + n] || 0 }));
+    return { src: 'open-meteo', temp: j.current.temperature_2m, precip: j.current.precipitation || 0, code: j.current.weather_code, isDay: !!j.current.is_day, hours };
+  }
+  function setSrc(src) {
+    const el = document.getElementById('wx-src');
+    if (el) el.textContent = src === 'bmkg' ? ' · Cuaca: Sumber BMKG' : src === 'open-meteo' ? ' · Cuaca: Open-Meteo' : '';
+  }
+
   async function load() {
     try {
       const q = new URLSearchParams(location.search).get('cuaca');
@@ -2754,22 +2796,15 @@ window.renderTodoRemind();
     } catch (e) {}
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
-    if (cached && Date.now() - cached.at < TTL) { apply(analyse(cached.w)); return; }
+    if (cached && Date.now() - cached.at < TTL) { setSrc(cached.w.src); apply(analyse(cached.w)); return; }
     try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
-        '&current=temperature_2m,precipitation,weather_code,is_day&hourly=precipitation_probability&forecast_days=2&timezone=Asia%2FJakarta';
-      const r = await fetch(url, { cache: 'no-store' });
-      if (!r.ok) throw new Error('cuaca ' + r.status);
-      const j = await r.json();
-      const nowHour = String(j.current.time).slice(0, 13);
-      let i = j.hourly.time.findIndex(t => t.slice(0, 13) === nowHour);
-      if (i < 0) i = 0;
-      const hours = j.hourly.time.slice(i + 1, i + 4).map((t, n) => ({ time: t, prob: j.hourly.precipitation_probability[i + 1 + n] || 0 }));
-      const w = { temp: j.current.temperature_2m, precip: j.current.precipitation || 0, code: j.current.weather_code, isDay: !!j.current.is_day, hours };
+      let w;
+      try { w = await fetchBmkg(); } catch (e1) { w = await fetchOpenMeteo(); }
       try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), w })); } catch (e) {}
+      setSrc(w.src);
       apply(analyse(w));
     } catch (e) {
-      if (cached && Date.now() - cached.at < 3 * 3600e3) apply(analyse(cached.w));   // offline: pakai data terakhir (maks 3 jam)
+      if (cached && Date.now() - cached.at < 3 * 3600e3) { setSrc(cached.w.src); apply(analyse(cached.w)); }   // offline: pakai data terakhir (maks 3 jam)
     }
   }
   load();

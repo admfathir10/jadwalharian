@@ -175,6 +175,7 @@
     <!-- To-Do hari ini (ringkasan; menambah tugas di tab Bersama) -->
     <div id="todo-remind" class="ag-remind"></div>
     <div id="cat-remind" class="ag-remind"></div>
+    <div id="rumah-remind" class="ag-remind"></div>
 
     <!-- Quote hari ini -->
     <div id="mindset-card"></div>
@@ -725,6 +726,7 @@
   <button id="mtab-bersama" onclick="showView('bersama')"><span class="ni">🤝</span><span class="nl">Bersama</span></button>
   <button id="mtab-tips" onclick="showView('tips')"><span class="ni">📝</span><span class="nl">Catatan</span></button>
   <button id="mtab-menu" onclick="showView('menu')"><span class="ni">🍳</span><span class="nl">Menu</span></button>
+  <button id="mtab-rumah" onclick="showView('rumah')"><span class="ni">🏡</span><span class="nl">Rumah</span></button>
   <button id="mtab-finansial" class="only-couple" onclick="showView('finansial')"><span class="ni">💰</span><span class="nl">Finansial</span></button>
 </nav>
 
@@ -911,6 +913,10 @@
   </div><!-- /view-menu -->
 
   <!-- ═══ FINANSIAL ═══ -->
+  <div id="view-rumah" class="view-panel">
+    <div id="rmh-root" class="keu rmh"></div>
+  </div><!-- /view-rumah -->
+
   <div id="view-finansial" class="view-panel only-couple">
   <div class="main-content fin-main fin-mode-keu" id="fin-main">
 
@@ -940,6 +946,8 @@
     <div class="fin-tab-bar">
       <button class="fin-tab active" onclick="switchFinTab('dompet',this)">👛 Dompet</button>
       <button class="fin-tab" onclick="switchFinTab('riwayat',this)">🧾 Riwayat</button>
+      <button class="fin-tab" onclick="switchFinTab('anggaran',this)">📏 Anggaran</button>
+      <button class="fin-tab" onclick="switchFinTab('tabungan',this)">🎯 Tabungan</button>
       <button class="fin-tab" onclick="switchFinTab('suami',this)">💼 Suami</button>
       <button class="fin-tab" onclick="switchFinTab('istri',this)">🌸 Istri</button>
       <button class="fin-tab" onclick="switchFinTab('ringkasan',this)">📊 Ringkasan</button>
@@ -948,6 +956,8 @@
     <!-- ════ PANEL DOMPET & RIWAYAT (Keuangan) ════ -->
     <div id="fin-panel-dompet" class="fin-panel active"><div id="keu-dompet" class="keu"></div></div>
     <div id="fin-panel-riwayat" class="fin-panel"><div id="keu-riwayat" class="keu"></div></div>
+    <div id="fin-panel-anggaran" class="fin-panel"><div id="rmh-anggaran" class="keu rmh"></div></div>
+    <div id="fin-panel-tabungan" class="fin-panel"><div id="rmh-tabungan" class="keu rmh"></div></div>
 
     <!-- ════ PANEL SUAMI ════ -->
     <div id="fin-panel-suami" class="fin-panel">
@@ -1327,5 +1337,6 @@
 
 
 <script src="script.js" charset="UTF-8"></script>
+<script src="rumah.js" charset="UTF-8"></script>
 </body>
 </html>

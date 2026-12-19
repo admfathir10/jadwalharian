@@ -287,6 +287,7 @@ function startFirebaseListeners() {
   setTimeout(initMenuFirebase, 0);
   setTimeout(initFinAllocFirebase, 0);
   setTimeout(function(){ if (window.initKeuangan) window.initKeuangan(); }, 0);
+  setTimeout(function(){ if (window.initRumah) window.initRumah(); }, 0);
   setTimeout(initAgendaFirebase, 0);
   setTimeout(function(){ if (window.initCatatanFirebase) window.initCatatanFirebase(); }, 0);
 }
@@ -327,6 +328,7 @@ const LOCAL_KEY = 'todos_keluarga';
 
 function loadFromLocal() {
   if (window.initKeuanganLocal) setTimeout(window.initKeuanganLocal, 0);
+  if (window.initRumahLocal) setTimeout(window.initRumahLocal, 0);
   try {
     const raw = localStorage.getItem(LOCAL_KEY);
     todos = raw ? JSON.parse(raw) : [];
@@ -570,6 +572,7 @@ window.showView = function(id) {
   if (vp) vp.classList.add('active');
   if (mt) mt.classList.add('active');
   if (id === 'menu') initMenu();
+  if (id === 'rumah' && window.rmhRender) window.rmhRender();
 };
 
 // FIX #3: showDay hanya scope ke dalam kolom SUAMI (.col-card:first-child)
@@ -1487,7 +1490,7 @@ window.switchFinTab = function(tab, btn) {
   const panel = document.getElementById('fin-panel-' + tab);
   if (panel) panel.classList.add('active');
   const fm = document.getElementById('fin-main');
-  if (fm) fm.classList.toggle('fin-mode-keu', tab === 'dompet' || tab === 'riwayat');
+  if (fm) fm.classList.toggle('fin-mode-keu', tab === 'dompet' || tab === 'riwayat' || tab === 'anggaran' || tab === 'tabungan');
 };
 
 /* ================================================
@@ -2180,8 +2183,9 @@ renderAgenda();
     el.innerHTML = h;
     renderRiwayatList();
   }
-  function renderAll() { renderDompet(); renderRiwayat(); if (st.form && st.form.open) { /* form tetap */ } }
+  function renderAll() { renderDompet(); renderRiwayat(); if (window.rmhRender) window.rmhRender(); if (st.form && st.form.open) { /* form tetap */ } }
   window.keuRender = renderAll;
+  window.keuApi = { monthStats: monthStats, katKeluar: KAT_KELUAR };
 
   /* ---------- lembar isian ---------- */
   function sheet(html) {

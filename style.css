@@ -3927,3 +3927,18 @@ body.role-keluarga .main-tabs.app-nav { grid-template-columns: repeat(5, 1fr); }
 .rmh-hist { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
 .rmh-hist b.neg { color: #c0392b; }
 @media (max-width: 380px) { .rmh-r { max-width: 50%; } .rmh-presets { grid-template-columns: 1fr; } }
+
+/* Distribusi Alokasi: donat di kiri, daftar di kanan (hemat tinggi di HP) */
+@media (max-width: 700px) {
+  .fin-donut-card { padding: 0.9rem 1rem !important; }
+  .fin-donut-title { margin-bottom: 0.6rem; }
+  .fin-donut-body { flex-direction: row; align-items: center; gap: 0.9rem; }
+  .fin-donut { width: 112px; height: 112px; }
+  .fin-donut-hole { width: 58px; height: 58px; }
+  .fin-donut-hole-val { font-size: 11px; }
+  .fin-donut-hole-sub { font-size: 8.5px; }
+  .fin-donut-legend { min-width: 0; gap: 3px; }
+  .fin-legend-item { gap: 6px; font-size: 11.5px; }
+  .fin-legend-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fin-legend-pct { font-size: 11px; white-space: nowrap; }
+}
